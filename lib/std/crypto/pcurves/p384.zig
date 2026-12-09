@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const crypto = std.crypto;
 const mem = std.mem;
 const meta = std.meta;
@@ -407,16 +408,48 @@ pub const P384 = struct {
     }
 
     const basePointPc = pc: {
-        @setEvalBranchQuota(70000);
-        break :pc precompute(P384.basePoint, 16);
+        var pc: [9]P384 = undefined;
+        pc[0] = P384.identityElement;
+        for (pc[1..], base_table[0]) |*p, a| p.* = .{ .x = a.x, .y = a.y };
+        break :pc pc;
     };
+
+    const base_table_step = if (builtin.mode == .small) 6 else 1;
+    const base_table = table: {
+        const full = @import("p384/base_table.zig").table;
+        var rows: [@divCeil(full.len, base_table_step)][8]AffineCoordinates = undefined;
+        for (&rows, 0..) |*row, i| {
+            for (row, full[i * base_table_step]) |*p, xy| {
+                p.* = .{ .x = .{ .limbs = xy[0] }, .y = .{ .limbs = xy[1] } };
+            }
+        }
+        break :table rows;
+    };
+
+    fn basePointMul(s: [48]u8) IdentityElementError!P384 {
+        const spacing = 4 * base_table_step;
+        const e = slide(4, s);
+        var q = P384.identityElement;
+        var u: usize = spacing - 1;
+        while (true) : (u -= 1) {
+            for (&base_table, 0..) |*row, i| {
+                const pos = i * spacing + u;
+                if (pos >= e.len) continue;
+                q = q.addMixed(pcSelect(AffineCoordinates, 8, row, e[pos]));
+            }
+            if (u == 0) break;
+            q = q.dblN(4);
+        }
+        try q.rejectIdentity();
+        return q;
+    }
 
     /// Multiply an elliptic curve point by a scalar.
     /// Return error.IdentityElement if the result is the identity element.
     pub fn mul(p: P384, s_: [48]u8, endian: std.lang.Endian) IdentityElementError!P384 {
         const s = if (endian == .little) s_ else Fe.orderSwap(s_);
         if (p.is_base) {
-            return pcMul16(&basePointPc, s);
+            return basePointMul(s);
         }
         try p.rejectIdentity();
         const pc = precompute(p, 16);
@@ -428,7 +461,7 @@ pub const P384 = struct {
     pub fn mulPublic(p: P384, s_: [48]u8, endian: std.lang.Endian) IdentityElementError!P384 {
         const s = if (endian == .little) s_ else Fe.orderSwap(s_);
         if (p.is_base) {
-            return pcMul(basePointPc[0..9], s, true);
+            return basePointMul(s);
         }
         try p.rejectIdentity();
         const pc = precompute(p, 8);
@@ -442,13 +475,13 @@ pub const P384 = struct {
         const s2 = if (endian == .little) s2_ else Fe.orderSwap(s2_);
         try p1.rejectIdentity();
         var pc1_array: [9]P384 = undefined;
-        const pc1 = if (p1.is_base) basePointPc[0..9] else pc: {
+        const pc1 = if (p1.is_base) &basePointPc else pc: {
             pc1_array = precompute(p1, 8);
             break :pc &pc1_array;
         };
         try p2.rejectIdentity();
         var pc2_array: [9]P384 = undefined;
-        const pc2 = if (p2.is_base) basePointPc[0..9] else pc: {
+        const pc2 = if (p2.is_base) &basePointPc else pc: {
             pc2_array = precompute(p2, 8);
             break :pc &pc2_array;
         };
@@ -491,6 +524,11 @@ pub const AffineCoordinates = struct {
 
     fn isIdentity(p: AffineCoordinates) bool {
         return p.x.isZero() & p.y.isZero();
+    }
+
+    fn cMov(p: *AffineCoordinates, a: AffineCoordinates, c: u1) void {
+        p.x.cMov(a.x, c);
+        p.y.cMov(a.y, c);
     }
 };
 

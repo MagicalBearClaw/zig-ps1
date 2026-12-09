@@ -210,3 +210,17 @@ test "p384 multiplication with edge case scalars" {
         }
     }
 }
+
+test "p384 base point table" {
+    const table = @import("../p384/base_table.zig").table;
+    var b = P384.basePoint;
+    for (table) |row| {
+        var p = b;
+        for (row) |xy| {
+            const a = p.affineCoordinates();
+            try testing.expectEqual(xy, [2][6]u64{ a.x.limbs, a.y.limbs });
+            p = p.add(b);
+        }
+        for (0..16) |_| b = b.dbl();
+    }
+}
