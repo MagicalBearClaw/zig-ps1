@@ -477,5 +477,6 @@ pub const AffineCoordinates = struct {
 };
 
 test {
+    _ = @import("safegcd.zig");
     _ = @import("tests/p384.zig");
 }
