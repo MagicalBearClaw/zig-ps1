@@ -333,38 +333,39 @@ pub const P384 = struct {
         p.z.cMov(a.z, c);
     }
 
-    fn pcSelect(comptime n: usize, pc: *const [n]P384, b: u8) P384 {
-        var t = P384.identityElement;
-        comptime var i: u8 = 1;
-        inline while (i < pc.len) : (i += 1) {
-            t.cMov(pc[i], @as(u1, @truncate((@as(usize, b ^ i) -% 1) >> 8)));
+    fn pcSelect(comptime T: type, comptime n: usize, pc: *const [n]T, digit: i8) T {
+        const sign: u8 = @bitCast(crypto.timing_safe.signMask(i8, digit));
+        const index = (@as(u8, @bitCast(digit)) ^ sign) -% sign;
+        var t = T.identityElement;
+        inline for (pc, 1..) |p, i| {
+            t.cMov(p, @truncate((@as(usize, index ^ i) -% 1) >> 8));
         }
+        t.y.cMov(t.y.neg(), @truncate(sign));
         return t;
     }
 
-    fn slide(s: [48]u8) [2 * 48 + 1]i8 {
-        var e: [2 * 48 + 1]i8 = undefined;
-        for (s, 0..) |x, i| {
-            e[i * 2 + 0] = @as(i8, @as(u4, @truncate(x)));
-            e[i * 2 + 1] = @as(i8, @as(u4, @truncate(x >> 4)));
+    fn slide(comptime w: comptime_int, s: [48]u8) [384 / w + 1]i8 {
+        var padded: [50]u8 = @splat(0);
+        padded[0..48].* = s;
+        var e: [384 / w + 1]i8 = undefined;
+        for (&e, 0..) |*digit, i| {
+            const bit = w * i;
+            const bits = mem.readInt(u16, padded[bit / 8 ..][0..2], .little) >> @intCast(bit % 8);
+            digit.* = @as(@Int(.unsigned, w), @truncate(bits));
         }
-        // Now, e[0..63] is between 0 and 15, e[63] is between 0 and 7
         var carry: i8 = 0;
-        for (e[0..96]) |*x| {
-            x.* += carry;
-            carry = (x.* + 8) >> 4;
-            x.* -= carry * 16;
-            std.debug.assert(x.* >= -8 and x.* <= 8);
+        for (e[0 .. e.len - 1]) |*digit| {
+            digit.* += carry;
+            carry = (digit.* + (1 << (w - 1))) >> w;
+            digit.* -= carry * (1 << w);
         }
-        e[96] = carry;
-        // Now, e[*] is between -8 and 8, including e[64]
-        std.debug.assert(carry >= -8 and carry <= 8);
-        return e;
+        e[e.len - 1] += carry;
+        return e; // digits in [-2^(w - 1), 2^(w - 1)]
     }
 
     fn pcMul(pc: *const [9]P384, s: [48]u8, comptime vartime: bool) IdentityElementError!P384 {
         std.debug.assert(vartime);
-        const e = slide(s);
+        const e = slide(4, s);
         var q = P384.identityElement;
         var pos = e.len - 1;
         while (true) : (pos -= 1) {
@@ -381,20 +382,14 @@ pub const P384 = struct {
         return q;
     }
 
-    fn pcMul16(pc: *const [16]P384, s: [48]u8, comptime vartime: bool) IdentityElementError!P384 {
+    fn pcMul16(pc: *const [17]P384, s: [48]u8) IdentityElementError!P384 {
+        const e = slide(5, s);
         var q = P384.identityElement;
-        var pos: usize = 380;
-        while (true) : (pos -= 4) {
-            const slot = @as(u4, @truncate((s[pos >> 3] >> @as(u3, @truncate(pos)))));
-            if (vartime) {
-                if (slot != 0) {
-                    q = q.add(pc[slot]);
-                }
-            } else {
-                q = q.add(pcSelect(16, pc, slot));
-            }
+        var pos = e.len - 1;
+        while (true) : (pos -= 1) {
+            q = q.add(pcSelect(P384, 16, pc[1..], e[pos]));
             if (pos == 0) break;
-            q = q.dblN(4);
+            q = q.dblN(5);
         }
         try q.rejectIdentity();
         return q;
@@ -413,7 +408,7 @@ pub const P384 = struct {
 
     const basePointPc = pc: {
         @setEvalBranchQuota(70000);
-        break :pc precompute(P384.basePoint, 15);
+        break :pc precompute(P384.basePoint, 16);
     };
 
     /// Multiply an elliptic curve point by a scalar.
@@ -421,11 +416,11 @@ pub const P384 = struct {
     pub fn mul(p: P384, s_: [48]u8, endian: std.lang.Endian) IdentityElementError!P384 {
         const s = if (endian == .little) s_ else Fe.orderSwap(s_);
         if (p.is_base) {
-            return pcMul16(&basePointPc, s, false);
+            return pcMul16(&basePointPc, s);
         }
         try p.rejectIdentity();
-        const pc = precompute(p, 15);
-        return pcMul16(&pc, s, false);
+        const pc = precompute(p, 16);
+        return pcMul16(&pc, s);
     }
 
     /// Multiply an elliptic curve point by a *PUBLIC* scalar *IN VARIABLE TIME*
@@ -433,7 +428,7 @@ pub const P384 = struct {
     pub fn mulPublic(p: P384, s_: [48]u8, endian: std.lang.Endian) IdentityElementError!P384 {
         const s = if (endian == .little) s_ else Fe.orderSwap(s_);
         if (p.is_base) {
-            return pcMul16(&basePointPc, s, true);
+            return pcMul(basePointPc[0..9], s, true);
         }
         try p.rejectIdentity();
         const pc = precompute(p, 8);
@@ -457,10 +452,10 @@ pub const P384 = struct {
             pc2_array = precompute(p2, 8);
             break :pc &pc2_array;
         };
-        const e1 = slide(s1);
-        const e2 = slide(s2);
+        const e1 = slide(4, s1);
+        const e2 = slide(4, s2);
         var q = P384.identityElement;
-        var pos: usize = 2 * 48;
+        var pos = e1.len - 1;
         while (true) : (pos -= 1) {
             const slot1 = e1[pos];
             if (slot1 > 0) {
