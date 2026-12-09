@@ -304,6 +304,29 @@ pub const P384 = struct {
         }
     }
 
+    // Doubling is cheaper in Jacobian coordinates: https://hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-3.html#doubling-dbl-2001-b
+    fn dblN(p: P384, comptime n: usize) P384 {
+        var delta = p.z.sq();
+        var x = p.x.mul(p.z);
+        var y = p.y.mul(delta);
+        var z = p.z;
+        const is_identity = @intFromBool(z.isZero()); // the Jacobian identity is (1, 1, 0), not (0, 0, 0)
+        x.cMov(Fe.one, is_identity);
+        y.cMov(Fe.one, is_identity);
+        for (0..n) |_| {
+            const gamma = y.sq();
+            const beta4 = x.mul(gamma).dbl().dbl();
+            var alpha = x.sub(delta).mul(x.add(delta));
+            alpha = alpha.dbl().add(alpha);
+            const x3 = alpha.sq().sub(beta4.dbl());
+            z = y.add(z).sq().sub(gamma).sub(delta);
+            y = alpha.mul(beta4.sub(x3)).sub(gamma.sq().dbl().dbl().dbl());
+            x = x3;
+            delta = z.sq();
+        }
+        return .{ .x = x.mul(z), .y = y, .z = delta.mul(z) };
+    }
+
     fn cMov(p: *P384, a: P384, c: u1) void {
         p.x.cMov(a.x, c);
         p.y.cMov(a.y, c);
@@ -352,7 +375,7 @@ pub const P384 = struct {
                 q = q.sub(pc[@as(usize, @intCast(-slot))]);
             }
             if (pos == 0) break;
-            q = q.dbl().dbl().dbl().dbl();
+            q = q.dblN(4);
         }
         try q.rejectIdentity();
         return q;
@@ -371,7 +394,7 @@ pub const P384 = struct {
                 q = q.add(pcSelect(16, pc, slot));
             }
             if (pos == 0) break;
-            q = q.dbl().dbl().dbl().dbl();
+            q = q.dblN(4);
         }
         try q.rejectIdentity();
         return q;
@@ -452,7 +475,7 @@ pub const P384 = struct {
                 q = q.sub(pc2[@as(usize, @intCast(-slot2))]);
             }
             if (pos == 0) break;
-            q = q.dbl().dbl().dbl().dbl();
+            q = q.dblN(4);
         }
         try q.rejectIdentity();
         return q;
