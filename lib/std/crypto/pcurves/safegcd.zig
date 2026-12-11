@@ -173,24 +173,25 @@ test {
         .{ 6, 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff }, // P384 field
         .{ 6, 0xffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973 }, // P384 scalars
     };
+    inline for (moduli) |params| try testInverter(params[0], params[1]);
+}
+
+fn testInverter(comptime words: comptime_int, comptime m: comptime_int) !void {
     const io = std.testing.io;
-    inline for (moduli) |params| {
-        const words, const m = params;
-        const T = @Int(.unsigned, 64 * words);
-        const inverter = Inverter(m, words);
-        const r2: T = (1 << (128 * words)) % m;
-        const edge_cases = [_]T{ 0, 1, 2, m / 2, m / 2 + 1, m - 2, m - 1 };
-        for (0..100) |i| {
-            var r: T = undefined;
-            io.random(std.mem.asBytes(&r));
-            const x = if (i < edge_cases.len) edge_cases[i] else r % m;
-            var a: [words]u64 = undefined;
-            inline for (&a, 0..) |*word, j| word.* = @truncate(x >> (64 * j));
-            var y: T = 0;
-            inline for (inverter.invert(a), 0..) |word, j| y |= @as(T, word) << (64 * j);
-            try std.testing.expect(y < m);
-            const expected: T = if (x == 0) 0 else r2;
-            try std.testing.expect(mulWide(T, x, y) % m == expected);
-        }
+    const T = @Int(.unsigned, 64 * words);
+    const inverter = Inverter(m, words);
+    const r2: T = (1 << (128 * words)) % m;
+    const edge_cases = [_]T{ 0, 1, 2, m / 2, m / 2 + 1, m - 2, m - 1 };
+    for (0..100) |i| {
+        var r: T = undefined;
+        io.random(std.mem.asBytes(&r));
+        const x = if (i < edge_cases.len) edge_cases[i] else r % m;
+        var a: [words]u64 = undefined;
+        inline for (&a, 0..) |*word, j| word.* = @truncate(x >> (64 * j));
+        var y: T = 0;
+        inline for (inverter.invert(a), 0..) |word, j| y |= @as(T, word) << (64 * j);
+        try std.testing.expect(y < m);
+        const expected: T = if (x == 0) 0 else r2;
+        try std.testing.expect(mulWide(T, x, y) % m == expected);
     }
 }
