@@ -1542,8 +1542,8 @@ pub fn writeElfHeader(self: *Elf) !void {
     const target = self.getTarget();
     const endian = target.cpu.arch.endian();
     hdr_buf[index] = switch (endian) {
-        .little => elf.ELFDATA2LSB,
-        .big => elf.ELFDATA2MSB,
+        .little => @backingInt(elf.DATA.@"2LSB"),
+        .big => @backingInt(elf.DATA.@"2MSB"),
     };
     index += 1;
 

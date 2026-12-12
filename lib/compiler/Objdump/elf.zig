@@ -205,7 +205,7 @@ pub fn dump(d: *Objdump) Objdump.Error!void {
         .@"32", .@"64" => {},
     }
     const endian: std.lang.Endian = switch (ident.data) {
-        .NONE => return d.fail("unsupported EI.DATA value 'ELFDATANONE'", .{}),
+        .NONE => return d.fail("unsupported EI.DATA value 'DATA.NONE'", .{}),
         _ => return d.fail("unknown EI.DATA value '{d}'", .{ident.data}),
         .@"2LSB" => .little,
         .@"2MSB" => .big,

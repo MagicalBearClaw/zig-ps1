@@ -1303,8 +1303,8 @@ pub const Header = struct {
         if (buf[EI.VERSION] != 1) return error.InvalidElfVersion;
 
         const endian: Endian = switch (buf[EI.DATA]) {
-            ELFDATA2LSB => .little,
-            ELFDATA2MSB => .big,
+            @backingInt(DATA.@"2LSB") => .little,
+            @backingInt(DATA.@"2MSB") => .big,
             else => return error.InvalidElfEndian,
         };
 
