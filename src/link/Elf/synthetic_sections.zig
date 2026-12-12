@@ -35,17 +35,17 @@ pub const DynamicSection = struct {
         _ = dt;
         var flags: u64 = 0;
         if (elf_file.z_now) {
-            flags |= elf.DF_BIND_NOW;
+            flags |= @backingInt(elf.DT.Flags{ .BIND_NOW = true });
         }
         for (elf_file.got.entries.items) |entry| switch (entry.tag) {
             .gottp => {
-                flags |= elf.DF_STATIC_TLS;
+                flags |= @backingInt(elf.DT.Flags{ .STATIC_TLS = true });
                 break;
             },
             else => {},
         };
         if (elf_file.has_text_reloc) {
-            flags |= elf.DF_TEXTREL;
+            flags |= @backingInt(elf.DT.Flags{ .TEXTREL = true });
         }
         return if (flags > 0) flags else null;
     }

@@ -7637,7 +7637,7 @@ fn initHeaders(
     }
 
     if (have_dynamic) elf.dynamic = .{
-        .flags = if (elf.options.z_now) std.elf.DF_BIND_NOW else 0,
+        .flags = if (elf.options.z_now) @backingInt(std.elf.DT.Flags{ .BIND_NOW = true }) else 0,
         .flags_1 = flags_1: {
             var flags_1: u32 = 0;
             if (elf.options.z_now) flags_1 |= @backingInt(std.elf.DT.Flags1{ .NOW = true });
