@@ -64,7 +64,7 @@ pub const DynLib = struct {
 const LinkMap = extern struct {
     addr: usize,
     name: [*:0]const u8,
-    ld: ?*elf.Dyn,
+    ld: ?*elf.ElfN.Dyn,
     next: ?*LinkMap,
     prev: ?*LinkMap,
 
@@ -93,8 +93,8 @@ const RDebug = extern struct {
 };
 
 /// TODO fix comparisons of extern symbol pointers so we don't need this helper function.
-pub fn get_DYNAMIC() ?[*]const elf.Dyn {
-    return @extern([*]const elf.Dyn, .{
+pub fn get_DYNAMIC() ?[*]const elf.ElfN.Dyn {
+    return @extern([*]const elf.ElfN.Dyn, .{
         .name = "_DYNAMIC",
         .linkage = .weak,
         .visibility = .hidden,
@@ -109,17 +109,17 @@ pub fn linkmap_iterator() error{InvalidExe}!LinkMap.Iterator {
 
     const link_map_ptr = init: {
         var i: usize = 0;
-        while (_DYNAMIC[i].d_tag != @backingInt(elf.DT.NULL)) : (i += 1) {
-            switch (_DYNAMIC[i].d_tag) {
-                @backingInt(elf.DT.DEBUG) => {
-                    const ptr = @as(?*RDebug, @ptrFromInt(_DYNAMIC[i].d_val));
+        while (_DYNAMIC[i].tag.dt != elf.DT.NULL) : (i += 1) {
+            switch (_DYNAMIC[i].tag.dt) {
+                .DEBUG => {
+                    const ptr = @as(?*RDebug, @ptrFromInt(_DYNAMIC[i].val));
                     if (ptr) |r_debug| {
                         if (r_debug.version != 1) return error.InvalidExe;
                         break :init r_debug.map;
                     }
                 },
-                @backingInt(elf.DT.PLTGOT) => {
-                    const ptr = @as(?[*]usize, @ptrFromInt(_DYNAMIC[i].d_val));
+                .PLTGOT => {
+                    const ptr = @as(?[*]usize, @ptrFromInt(_DYNAMIC[i].val));
                     if (ptr) |got_table| {
                         // The address to the link_map structure is stored in
                         // the second slot

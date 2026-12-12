@@ -926,7 +926,7 @@ fn findRunPath(
     const rpath_offset = rpath_offset: {
         var it = header.iterateDynamicSection(file_reader, dyn_offset, dyn_size);
         while (try it.next()) |dyn| {
-            if (dyn.d_tag == @backingInt(elf.DT.RUNPATH)) break :rpath_offset dyn.d_val;
+            if (dyn.tag.dt == elf.DT.RUNPATH) break :rpath_offset dyn.val;
         }
         return null;
     };

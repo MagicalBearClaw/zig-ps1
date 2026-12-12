@@ -1474,9 +1474,9 @@ pub const DynamicSectionIterator = struct {
 
     file_reader: *Io.File.Reader,
 
-    pub fn next(it: *DynamicSectionIterator) !?Elf64_Dyn {
+    pub fn next(it: *DynamicSectionIterator) !?Elf64.Dyn {
         if (it.offset >= it.end_offset) return null;
-        const size: u64 = if (it.is_64) @sizeOf(Elf64_Dyn) else @sizeOf(Elf32_Dyn);
+        const size: u64 = if (it.is_64) @sizeOf(Elf64.Dyn) else @sizeOf(Elf32.Dyn);
         defer it.offset += size;
         try it.file_reader.seekTo(it.offset);
         return try takeDynamicSection(&it.file_reader.interface, it.is_64, it.endian);
@@ -1491,25 +1491,25 @@ pub const DynamicSectionBufferIterator = struct {
 
     buf: []const u8,
 
-    pub fn next(it: *DynamicSectionBufferIterator) !?Elf64_Dyn {
+    pub fn next(it: *DynamicSectionBufferIterator) !?Elf64.Dyn {
         if (it.offset >= it.end_offset) return null;
-        const size: u64 = if (it.is_64) @sizeOf(Elf64_Dyn) else @sizeOf(Elf32_Dyn);
+        const size: u64 = if (it.is_64) @sizeOf(Elf64.Dyn) else @sizeOf(Elf32.Dyn);
         defer it.offset += size;
         var reader: std.Io.Reader = .fixed(it.buf[it.offset..]);
         return try takeDynamicSection(&reader, it.is_64, it.endian);
     }
 };
 
-pub fn takeDynamicSection(reader: *Io.Reader, is_64: bool, endian: Endian) !Elf64_Dyn {
+pub fn takeDynamicSection(reader: *Io.Reader, is_64: bool, endian: Endian) !Elf64.Dyn {
     if (is_64) {
-        const dyn = try reader.takeStruct(Elf64_Dyn, endian);
+        const dyn = try reader.takeStruct(Elf64.Dyn, endian);
         return dyn;
     }
 
-    const dyn = try reader.takeStruct(Elf32_Dyn, endian);
+    const dyn = try reader.takeStruct(Elf32.Dyn, endian);
     return .{
-        .d_tag = dyn.d_tag,
-        .d_val = dyn.d_val,
+        .tag = .{ .dt = dyn.tag.dt },
+        .val = dyn.val,
     };
 }
 

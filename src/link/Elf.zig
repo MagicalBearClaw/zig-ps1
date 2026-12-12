@@ -1996,8 +1996,8 @@ fn initSyntheticSections(self: *Elf) !void {
                 .name = try self.insertShString(".dynamic"),
                 .flags = elf.SHF_ALLOC | elf.SHF_WRITE,
                 .type = elf.SHT_DYNAMIC,
-                .entsize = @sizeOf(elf.Elf64_Dyn),
-                .addralign = @alignOf(elf.Elf64_Dyn),
+                .entsize = @sizeOf(elf.Elf64.Dyn),
+                .addralign = @alignOf(elf.Elf64.Dyn),
             });
         }
         if (self.section_indexes.dynsymtab == null) {

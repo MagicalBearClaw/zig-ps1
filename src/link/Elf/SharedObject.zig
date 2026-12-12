@@ -44,7 +44,7 @@ pub fn deinit(so: *SharedObject, gpa: Allocator) void {
 }
 
 pub const Header = struct {
-    dynamic_table: []const elf.Elf64_Dyn,
+    dynamic_table: []const elf.Elf64.Dyn,
     soname_index: ?u32,
     verdefnum: ?u32,
 
@@ -157,10 +157,10 @@ pub fn parseHeader(
         }
     }
 
-    const dynamic_table: []elf.Elf64_Dyn = if (dynamic_sect_index) |index| dt: {
+    const dynamic_table: []elf.Elf64.Dyn = if (dynamic_sect_index) |index| dt: {
         const shdr = sections[index];
-        const n = std.math.cast(usize, shdr.sh_size / @sizeOf(elf.Elf64_Dyn)) orelse return error.Overflow;
-        const dynamic_table = try gpa.alloc(elf.Elf64_Dyn, n);
+        const n = std.math.cast(usize, shdr.sh_size / @sizeOf(elf.Elf64.Dyn)) orelse return error.Overflow;
+        const dynamic_table = try gpa.alloc(elf.Elf64.Dyn, n);
         errdefer gpa.free(dynamic_table);
         const buf = mem.sliceAsBytes(dynamic_table);
         const amt = try file.readPositionalAll(io, buf, shdr.sh_offset);
@@ -184,13 +184,13 @@ pub fn parseHeader(
 
     var soname_index: ?u32 = null;
     var verdefnum: ?u32 = null;
-    for (dynamic_table) |entry| switch (entry.d_tag) {
-        @backingInt(elf.DT.SONAME) => {
-            if (entry.d_val >= strtab.items.len) return error.BadSonameIndex;
-            soname_index = @intCast(entry.d_val);
+    for (dynamic_table) |entry| switch (entry.tag.dt) {
+        .SONAME => {
+            if (entry.val >= strtab.items.len) return error.BadSonameIndex;
+            soname_index = @intCast(entry.val);
         },
-        @backingInt(elf.DT.VERDEFNUM) => {
-            verdefnum = @intCast(entry.d_val);
+        .VERDEFNUM => {
+            verdefnum = @intCast(entry.val);
         },
         else => continue,
     };
