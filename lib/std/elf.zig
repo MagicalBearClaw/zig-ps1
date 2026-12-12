@@ -1774,7 +1774,7 @@ pub const Elf32_Section = u16;
 pub const Elf64_Section = u16;
 /// Deprecated, use `std.elf.Elf32.Ehdr`
 pub const Elf32_Ehdr = extern struct {
-    e_ident: [EI_NIDENT]u8,
+    e_ident: [EI.NIDENT]u8,
     e_type: ET,
     e_machine: EM,
     e_version: Word,

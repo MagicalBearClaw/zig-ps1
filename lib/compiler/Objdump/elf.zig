@@ -200,18 +200,18 @@ pub fn dump(d: *Objdump) Objdump.Error!void {
     };
     assert(std.mem.eql(u8, &ident.magic, std.elf.MAGIC)); // checked by `identify`
     switch (ident.class) {
-        .NONE => return d.fail("unsupported EI_CLASS value 'ELFCLASSNONE'", .{}),
-        _ => return d.fail("unknown EI_CLASS value '{d}'", .{ident.class}),
+        .NONE => return d.fail("unsupported EI.CLASS value 'ELFCLASSNONE'", .{}),
+        _ => return d.fail("unknown EI.CLASS value '{d}'", .{ident.class}),
         .@"32", .@"64" => {},
     }
     const endian: std.lang.Endian = switch (ident.data) {
-        .NONE => return d.fail("unsupported EI_DATA value 'ELFDATANONE'", .{}),
-        _ => return d.fail("unknown EI_DATA value '{d}'", .{ident.data}),
+        .NONE => return d.fail("unsupported EI.DATA value 'ELFDATANONE'", .{}),
+        _ => return d.fail("unknown EI.DATA value '{d}'", .{ident.data}),
         .@"2LSB" => .little,
         .@"2MSB" => .big,
     };
     if (ident.version != 1) {
-        return d.fail("unknown EI_VERSION value '{d}'", .{ident.version});
+        return d.fail("unknown EI.VERSION value '{d}'", .{ident.version});
     }
 
     switch (ident.class) {
