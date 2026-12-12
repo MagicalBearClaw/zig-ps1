@@ -370,8 +370,8 @@ fn initAtoms(
                 const size, const alignment = if (shdr.sh_flags & elf.SHF_COMPRESSED != 0) blk: {
                     const data = try self.preadShdrContentsAlloc(gpa, io, handle, shndx);
                     defer gpa.free(data);
-                    const chdr = @as(*align(1) const elf.Elf64_Chdr, @ptrCast(data.ptr)).*;
-                    break :blk .{ chdr.ch_size, Alignment.fromNonzeroByteUnits(chdr.ch_addralign) };
+                    const chdr = @as(*align(1) const elf.Elf64.Chdr, @ptrCast(data.ptr)).*;
+                    break :blk .{ chdr.size, Alignment.fromNonzeroByteUnits(chdr.addralign) };
                 } else .{ shdr.sh_size, Alignment.fromNonzeroByteUnits(shdr.sh_addralign) };
                 const atom_index = self.addAtomAssumeCapacity(.{
                     .name = shdr.sh_name,
@@ -1243,12 +1243,12 @@ pub fn codeDecompressAlloc(self: *Object, elf_file: *Elf, atom_index: Atom.Index
     defer if (shdr.sh_flags & elf.SHF_COMPRESSED != 0) gpa.free(data);
 
     if (shdr.sh_flags & elf.SHF_COMPRESSED != 0) {
-        const chdr = @as(*align(1) const elf.Elf64_Chdr, @ptrCast(data.ptr)).*;
-        var compressed_reader: Io.Reader = .fixed(data[@sizeOf(elf.Elf64_Chdr)..]);
-        const size = std.math.cast(usize, chdr.ch_size) orelse return error.Overflow;
+        const chdr = @as(*align(1) const elf.Elf64.Chdr, @ptrCast(data.ptr)).*;
+        var compressed_reader: Io.Reader = .fixed(data[@sizeOf(elf.Elf64.Chdr)..]);
+        const size = std.math.cast(usize, chdr.size) orelse return error.Overflow;
         var aw: Io.Writer.Allocating = try .initCapacity(gpa, size);
         defer aw.deinit();
-        switch (chdr.ch_type) {
+        switch (chdr.type) {
             .ZLIB => {
                 var decompress: std.compress.flate.Decompress = .init(&compressed_reader, .zlib, &.{});
                 _ = try decompress.reader.streamRemaining(&aw.writer);

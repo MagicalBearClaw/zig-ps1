@@ -522,11 +522,11 @@ fn loadInner(
 
             var section_reader: Io.Reader = .fixed(raw_section_bytes);
             const ch_type: elf.COMPRESS, const ch_size: u64 = if (header.is_64) ch: {
-                const chdr = section_reader.takeStruct(elf.Elf64_Chdr, endian) catch return error.InvalidCompressedSection;
-                break :ch .{ chdr.ch_type, chdr.ch_size };
+                const chdr = section_reader.takeStruct(elf.Elf64.Chdr, endian) catch return error.InvalidCompressedSection;
+                break :ch .{ chdr.type, chdr.size };
             } else ch: {
-                const chdr = section_reader.takeStruct(elf.Elf32_Chdr, endian) catch return error.InvalidCompressedSection;
-                break :ch .{ chdr.ch_type, chdr.ch_size };
+                const chdr = section_reader.takeStruct(elf.Elf32.Chdr, endian) catch return error.InvalidCompressedSection;
+                break :ch .{ chdr.type, chdr.size };
             };
             if (ch_type != .ZLIB) {
                 // The compression algorithm is unsupported, but don't make that a hard error; the
