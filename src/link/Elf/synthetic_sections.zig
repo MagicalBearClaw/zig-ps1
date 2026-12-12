@@ -55,13 +55,13 @@ pub const DynamicSection = struct {
         _ = dt;
         var flags_1: u64 = 0;
         if (elf_file.z_now) {
-            flags_1 |= elf.DF_1_NOW;
+            flags_1 |= @backingInt(elf.DT.Flags1{ .NOW = true });
         }
         if (elf_file.base.isExe() and comp.config.pie) {
-            flags_1 |= elf.DF_1_PIE;
+            flags_1 |= @backingInt(elf.DT.Flags1{ .PIE = true });
         }
         // if (elf_file.z_nodlopen) {
-        //     flags_1 |= elf.DF_1_NOOPEN;
+        //     flags_1 |= @backingInt(elf.DT.Flags1{ .NOOPEN = true });
         // }
         return if (flags_1 > 0) flags_1 else null;
     }

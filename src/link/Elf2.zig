@@ -7640,8 +7640,8 @@ fn initHeaders(
         .flags = if (elf.options.z_now) std.elf.DF_BIND_NOW else 0,
         .flags_1 = flags_1: {
             var flags_1: u32 = 0;
-            if (elf.options.z_now) flags_1 |= std.elf.DF_1_NOW;
-            if (comp.config.output_mode == .Exe and comp.config.pie) flags_1 |= std.elf.DF_1_PIE;
+            if (elf.options.z_now) flags_1 |= @backingInt(std.elf.DT.Flags1{ .NOW = true });
+            if (comp.config.output_mode == .Exe and comp.config.pie) flags_1 |= @backingInt(std.elf.DT.Flags1{ .PIE = true });
             break :flags_1 flags_1;
         },
         .rpath = rpath: {
