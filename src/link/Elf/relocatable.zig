@@ -376,9 +376,9 @@ fn writeSyntheticSections(elf_file: *Elf) !void {
     const slice = elf_file.sections.slice();
 
     const SortRelocs = struct {
-        pub fn lessThan(ctx: void, lhs: elf.Elf64_Rela, rhs: elf.Elf64_Rela) bool {
+        pub fn lessThan(ctx: void, lhs: elf.Elf64.Rela, rhs: elf.Elf64.Rela) bool {
             _ = ctx;
-            return lhs.r_offset < rhs.r_offset;
+            return lhs.offset < rhs.offset;
         }
     };
 
@@ -389,7 +389,7 @@ fn writeSyntheticSections(elf_file: *Elf) !void {
 
         const num_relocs = math.cast(usize, @divExact(shdr.sh_size, shdr.sh_entsize)) orelse
             return error.Overflow;
-        var relocs: std.ArrayList(elf.Elf64_Rela) = try .initCapacity(gpa, num_relocs);
+        var relocs: std.ArrayList(elf.Elf64.Rela) = try .initCapacity(gpa, num_relocs);
         defer relocs.deinit(gpa);
 
         for (atom_list.items) |ref| {
@@ -400,7 +400,7 @@ fn writeSyntheticSections(elf_file: *Elf) !void {
         assert(relocs.items.len == num_relocs);
         // Sort output relocations by r_offset which is usually an expected (and desired) condition
         // by the linkers.
-        mem.sortUnstable(elf.Elf64_Rela, relocs.items, {}, SortRelocs.lessThan);
+        mem.sortUnstable(elf.Elf64.Rela, relocs.items, {}, SortRelocs.lessThan);
 
         log.debug("writing {s} from 0x{x} to 0x{x}", .{
             elf_file.getShString(shdr.sh_name),
@@ -434,13 +434,13 @@ fn writeSyntheticSections(elf_file: *Elf) !void {
         const shdr = slice.items(.shdr)[shndx];
         const num_relocs = math.cast(usize, @divExact(shdr.sh_size, shdr.sh_entsize)) orelse
             return error.Overflow;
-        var relocs = try std.ArrayList(elf.Elf64_Rela).initCapacity(gpa, num_relocs);
+        var relocs = try std.ArrayList(elf.Elf64.Rela).initCapacity(gpa, num_relocs);
         defer relocs.deinit(gpa);
         try eh_frame.writeEhFrameRelocs(elf_file, gpa, &relocs);
         assert(relocs.items.len == num_relocs);
         // Sort output relocations by r_offset which is usually an expected (and desired) condition
         // by the linkers.
-        mem.sortUnstable(elf.Elf64_Rela, relocs.items, {}, SortRelocs.lessThan);
+        mem.sortUnstable(elf.Elf64.Rela, relocs.items, {}, SortRelocs.lessThan);
 
         log.debug("writing .rela.eh_frame from 0x{x} to 0x{x}", .{
             shdr.sh_offset,

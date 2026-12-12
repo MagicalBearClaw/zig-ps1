@@ -66,7 +66,7 @@ fn collectRoots(gpa: Allocator, roots: *std.ArrayList(*Atom), elf_file: *Elf) !v
             // Mark every atom referenced by CIE as alive.
             for (file.cies()) |cie| {
                 for (cie.relocs(ef)) |rel| {
-                    const ref = file.resolveSymbol(rel.r_sym(), ef);
+                    const ref = file.resolveSymbol(rel.info.sym, ef);
                     const sym = ef.symbol(ref) orelse continue;
                     try markSymbol(sym, allocator, rs, ef);
                 }
@@ -107,7 +107,7 @@ fn markLive(atom: *Atom, elf_file: *Elf) void {
         .object => |object| {
             for (atom.fdes(object)) |fde| {
                 for (fde.relocs(object)[1..]) |rel| {
-                    const ref = file.resolveSymbol(rel.r_sym(), elf_file);
+                    const ref = file.resolveSymbol(rel.info.sym, elf_file);
                     const target_sym = elf_file.symbol(ref) orelse continue;
                     const target_atom = target_sym.atom(elf_file) orelse continue;
                     target_atom.alive = true;
@@ -120,7 +120,7 @@ fn markLive(atom: *Atom, elf_file: *Elf) void {
     }
 
     for (atom.relocs(elf_file)) |rel| {
-        const ref = file.resolveSymbol(rel.r_sym(), elf_file);
+        const ref = file.resolveSymbol(rel.info.sym, elf_file);
         const target_sym = elf_file.symbol(ref) orelse continue;
         if (target_sym.mergeSubsection(elf_file)) |msub| {
             msub.alive = true;

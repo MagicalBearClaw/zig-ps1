@@ -272,7 +272,7 @@ pub fn allocateSymbols(self: *LinkerDefined, elf_file: *Elf) void {
         if (link_mode != .static or comp.config.pie) break :blk;
         const shdr = shdrs[shndx];
         const end_addr = shdr.sh_addr + shdr.sh_size;
-        const start_addr = end_addr - elf_file.calcNumIRelativeRelocs() * @sizeOf(elf.Elf64_Rela);
+        const start_addr = end_addr - elf_file.calcNumIRelativeRelocs() * @sizeOf(elf.Elf64.Rela);
         allocSymbol(self, self.rela_iplt_start_index.?, start_addr, shndx, elf_file);
         allocSymbol(self, self.rela_iplt_end_index.?, end_addr, shndx, elf_file);
     }

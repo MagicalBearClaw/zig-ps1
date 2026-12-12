@@ -20,7 +20,7 @@ globals_lookup: std.AutoHashMapUnmanaged(u32, Symbol.Index) = .empty,
 atoms: std.ArrayList(Atom) = .empty,
 atoms_indexes: std.ArrayList(Atom.Index) = .empty,
 atoms_extra: std.ArrayList(u32) = .empty,
-relocs: std.ArrayList(std.ArrayList(elf.Elf64_Rela)) = .empty,
+relocs: std.ArrayList(std.ArrayList(elf.Elf64.Rela)) = .empty,
 
 num_dynrelocs: u32 = 0,
 
@@ -362,9 +362,9 @@ pub fn flush(self: *ZigObject, elf_file: *Elf, tid: Zcu.PerThread.Id) !void {
                         0));
                     const r_type = relocation.dwarf.crossSectionRelocType(dwarf.format, cpu_arch);
                     atom_ptr.addRelocAssumeCapacity(.{
-                        .r_offset = r_offset,
-                        .r_addend = r_addend,
-                        .r_info = (@as(u64, @intCast(sym_index)) << 32) | r_type,
+                        .offset = r_offset,
+                        .addend = r_addend,
+                        .info = .{ .sym = sym_index, .type = r_type },
                     }, self);
                 }
                 for (unit.cross_section_relocs.items) |reloc| {
@@ -390,9 +390,9 @@ pub fn flush(self: *ZigObject, elf_file: *Elf, tid: Zcu.PerThread.Id) !void {
                         0));
                     const r_type = relocation.dwarf.crossSectionRelocType(dwarf.format, cpu_arch);
                     atom_ptr.addRelocAssumeCapacity(.{
-                        .r_offset = r_offset,
-                        .r_addend = r_addend,
-                        .r_info = (@as(u64, @intCast(target_sym_index)) << 32) | r_type,
+                        .offset = r_offset,
+                        .addend = r_addend,
+                        .info = .{ .sym = target_sym_index, .type = r_type },
                     }, self);
                 }
 
@@ -410,9 +410,9 @@ pub fn flush(self: *ZigObject, elf_file: *Elf, tid: Zcu.PerThread.Id) !void {
                             0));
                         const r_type = relocation.dwarf.crossSectionRelocType(dwarf.format, cpu_arch);
                         atom_ptr.addRelocAssumeCapacity(.{
-                            .r_offset = r_offset,
-                            .r_addend = r_addend,
-                            .r_info = (@as(u64, @intCast(sym_index)) << 32) | r_type,
+                            .offset = r_offset,
+                            .addend = r_addend,
+                            .info = .{ .sym = sym_index, .type = r_type },
                         }, self);
                     }
                     for (entry.cross_unit_relocs.items) |reloc| {
@@ -424,9 +424,9 @@ pub fn flush(self: *ZigObject, elf_file: *Elf, tid: Zcu.PerThread.Id) !void {
                             0));
                         const r_type = relocation.dwarf.crossSectionRelocType(dwarf.format, cpu_arch);
                         atom_ptr.addRelocAssumeCapacity(.{
-                            .r_offset = r_offset,
-                            .r_addend = r_addend,
-                            .r_info = (@as(u64, @intCast(sym_index)) << 32) | r_type,
+                            .offset = r_offset,
+                            .addend = r_addend,
+                            .info = .{ .sym = sym_index, .type = r_type },
                         }, self);
                     }
                     for (entry.cross_section_relocs.items) |reloc| {
@@ -452,9 +452,9 @@ pub fn flush(self: *ZigObject, elf_file: *Elf, tid: Zcu.PerThread.Id) !void {
                             0));
                         const r_type = relocation.dwarf.crossSectionRelocType(dwarf.format, cpu_arch);
                         atom_ptr.addRelocAssumeCapacity(.{
-                            .r_offset = r_offset,
-                            .r_addend = r_addend,
-                            .r_info = (@as(u64, @intCast(target_sym_index)) << 32) | r_type,
+                            .offset = r_offset,
+                            .addend = r_addend,
+                            .info = .{ .sym = target_sym_index, .type = r_type },
                         }, self);
                     }
                     for (entry.external_relocs.items) |reloc| {
@@ -463,9 +463,9 @@ pub fn flush(self: *ZigObject, elf_file: *Elf, tid: Zcu.PerThread.Id) !void {
                         const r_addend: i64 = @intCast(reloc.target_off);
                         const r_type = relocation.dwarf.externalRelocType(target_sym.*, sect_index, dwarf.address_size, cpu_arch);
                         atom_ptr.addRelocAssumeCapacity(.{
-                            .r_offset = r_offset,
-                            .r_addend = r_addend,
-                            .r_info = (@as(u64, @intCast(@backingInt(reloc.target_sym))) << 32) | r_type,
+                            .offset = r_offset,
+                            .addend = r_addend,
+                            .info = .{ .sym = @backingInt(reloc.target_sym), .type = r_type },
                         }, self);
                     }
                 }
@@ -959,9 +959,9 @@ pub fn relocSymAddr(
             const parent_atom = self.symbol(@backingInt(atom_index)).atom(elf_file).?;
             const r_type = relocation.encode(.abs, elf_file.getTarget().cpu.arch);
             try parent_atom.addReloc(elf_file.base.comp.gpa, .{
-                .r_offset = reloc_info.offset,
-                .r_info = (@as(u64, @intCast(this_sym_index)) << 32) | r_type,
-                .r_addend = reloc_info.addend,
+                .offset = reloc_info.offset,
+                .info = .{ .sym = this_sym_index, .type = r_type },
+                .addend = reloc_info.addend,
             }, self);
         },
         .debug_output => |debug_output| try debug_output.dwarf.infoExternalReloc(.{

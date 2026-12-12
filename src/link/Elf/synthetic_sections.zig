@@ -707,9 +707,9 @@ pub const PltSection = struct {
             });
 
             elf_file.rela_plt.appendAssumeCapacity(.{
-                .r_offset = r_offset,
-                .r_info = (r_sym << 32) | r_type,
-                .r_addend = 0,
+                .offset = r_offset,
+                .info = .{ .sym = @intCast(r_sym), .type = r_type },
+                .addend = 0,
             });
         }
     }

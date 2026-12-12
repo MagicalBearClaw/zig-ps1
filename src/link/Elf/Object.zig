@@ -41,7 +41,7 @@ first_global: ?Symbol.Index = null,
 symbols: std.ArrayList(Symbol) = .empty,
 symbols_extra: std.ArrayList(u32) = .empty,
 symbols_resolver: std.ArrayList(Elf.SymbolResolver.Index) = .empty,
-relocs: std.ArrayList(elf.Elf64_Rela) = .empty,
+relocs: std.ArrayList(elf.Elf64.Rela) = .empty,
 
 atoms: std.ArrayList(Atom) = .empty,
 atoms_indexes: std.ArrayList(Atom.Index) = .empty,
@@ -468,12 +468,12 @@ fn parseEhFrame(
     const relocs = if (relocs_shndx) |index|
         try self.preadRelocsAlloc(gpa, io, handle, index)
     else
-        &[0]elf.Elf64_Rela{};
+        &[0]elf.Elf64.Rela{};
     defer gpa.free(relocs);
     const rel_start: u32 = @intCast(self.relocs.items.len);
     try self.relocs.appendUnalignedSlice(gpa, relocs);
 
-    // We expect relocations to be sorted by r_offset as per this comment in mold linker:
+    // We expect relocations to be sorted by offset as per this comment in mold linker:
     // https://github.com/rui314/mold/blob/8e4f7b53832d8af4f48a633a8385cbc932d1944e/src/input-files.cc#L653
     // Except for RISCV and Loongarch which do not seem to be uphold this convention.
     if (target.cpu.arch.isRiscv64()) {
@@ -502,7 +502,7 @@ fn parseEhFrame(
                     // this can happen for object files built with -r flag by the linker.
                     continue;
                 }
-                if (self.relocs.items[@intCast(rel_start + rel_range.start)].r_sym() == 0) {
+                if (self.relocs.items[@intCast(rel_start + rel_range.start)].info.sym == 0) {
                     // LLD replaces relocations for discarded COMDAT sections with
                     // NONE relocations referencing the null symbol. These FDEs no
                     // longer have an associated atom either.
@@ -560,38 +560,38 @@ fn parseEhFrame(
     }
 }
 
-fn sortRelocs(relocs: []elf.Elf64_Rela) void {
+fn sortRelocs(relocs: []elf.Elf64.Rela) void {
     const sortFn = struct {
-        fn lessThan(c: void, lhs: elf.Elf64_Rela, rhs: elf.Elf64_Rela) bool {
+        fn lessThan(c: void, lhs: elf.Elf64.Rela, rhs: elf.Elf64.Rela) bool {
             _ = c;
-            return lhs.r_offset < rhs.r_offset;
+            return lhs.offset < rhs.offset;
         }
     }.lessThan;
-    mem.sort(elf.Elf64_Rela, relocs, {}, sortFn);
+    mem.sort(elf.Elf64.Rela, relocs, {}, sortFn);
 }
 
 fn filterRelocs(
-    relocs: []const elf.Elf64_Rela,
+    relocs: []const elf.Elf64.Rela,
     start: u64,
     len: u64,
 ) struct { start: u64, len: u64 } {
     const Predicate = struct {
         value: u64,
 
-        pub fn predicate(self: @This(), rel: elf.Elf64_Rela) bool {
-            return rel.r_offset < self.value;
+        pub fn predicate(self: @This(), rel: elf.Elf64.Rela) bool {
+            return rel.offset < self.value;
         }
     };
     const LPredicate = struct {
         value: u64,
 
-        pub fn predicate(self: @This(), rel: elf.Elf64_Rela) bool {
-            return rel.r_offset >= self.value;
+        pub fn predicate(self: @This(), rel: elf.Elf64.Rela) bool {
+            return rel.offset >= self.value;
         }
     };
 
-    const f_start = Elf.bsearch(elf.Elf64_Rela, relocs, Predicate{ .value = start });
-    const f_len = Elf.lsearch(elf.Elf64_Rela, relocs[f_start..], LPredicate{ .value = start + len });
+    const f_start = Elf.bsearch(elf.Elf64.Rela, relocs, Predicate{ .value = start });
+    const f_len = Elf.lsearch(elf.Elf64.Rela, relocs[f_start..], LPredicate{ .value = start + len });
 
     return .{ .start = f_start, .len = f_len };
 }
@@ -616,7 +616,7 @@ pub fn scanRelocs(self: *Object, elf_file: *Elf, undefs: anytype) !void {
 
     for (self.cies.items) |cie| {
         for (cie.relocs(elf_file)) |rel| {
-            const sym = elf_file.symbol(self.resolveSymbol(rel.r_sym(), elf_file)).?;
+            const sym = elf_file.symbol(self.resolveSymbol(rel.info.sym, elf_file)).?;
             if (sym.flags.import) {
                 if (sym.type(elf_file) != elf.STT_FUNC)
                     // TODO convert into an error
@@ -946,16 +946,16 @@ pub fn resolveMergeSubsections(self: *Object, elf_file: *Elf) error{
         const extras = atom_ptr.extra(elf_file);
         const relocs = self.relocs.items[extras.rel_index..][0..extras.rel_count];
         for (relocs) |*rel| {
-            const esym = self.symtab.items[rel.r_sym()];
+            const esym = self.symtab.items[rel.info.sym];
             if (esym.st_type() != elf.STT_SECTION) continue;
 
             const imsec_index = self.input_merge_sections_indexes.items[esym.st_shndx];
             const imsec = self.inputMergeSection(imsec_index) orelse continue;
             if (imsec.offsets.items.len == 0) continue;
             const msec = elf_file.mergeSection(imsec.merge_section_index);
-            const res = imsec.findSubsection(@intCast(@as(i64, @intCast(esym.st_value)) + rel.r_addend)) orelse {
+            const res = imsec.findSubsection(@intCast(@as(i64, @intCast(esym.st_value)) + rel.addend)) orelse {
                 var err = try diags.addErrorWithNotes(1);
-                try err.addMsg("invalid relocation at offset 0x{x}", .{rel.r_offset});
+                try err.addMsg("invalid relocation at offset 0x{x}", .{rel.offset});
                 err.addNote("in {f}:{s}", .{ self.fmtPath(), atom_ptr.name(elf_file) });
                 return error.AlreadyReported;
             };
@@ -965,15 +965,15 @@ pub fn resolveMergeSubsections(self: *Object, elf_file: *Elf) error{
             const name = try gpa.print("{s}$subsection{d}", .{ msec.name(elf_file), res.msub_index });
             defer gpa.free(name);
             sym.* = .{
-                .value = @bitCast(@as(i64, @intCast(res.offset)) - rel.r_addend),
+                .value = @bitCast(@as(i64, @intCast(res.offset)) - rel.addend),
                 .name_offset = try self.addString(gpa, name),
-                .esym_index = rel.r_sym(),
+                .esym_index = rel.info.sym,
                 .file_index = self.index,
                 .extra_index = try self.addSymbolExtra(gpa, .{}),
             };
             sym.ref = .{ .index = res.msub_index, .file = imsec.merge_section_index };
             sym.flags.merge_subsection = true;
-            rel.r_info = (@as(u64, @intCast(sym_index)) << 32) | rel.r_type();
+            rel.info = .{ .sym = sym_index, .type = rel.info.type };
         }
     }
 }
@@ -1090,8 +1090,8 @@ pub fn initRelaSections(self: *Object, elf_file: *Elf) !void {
         });
         const out_shdr = &elf_file.sections.items(.shdr)[out_shndx];
         out_shdr.sh_type = elf.SHT_RELA;
-        out_shdr.sh_addralign = @alignOf(elf.Elf64_Rela);
-        out_shdr.sh_entsize = @sizeOf(elf.Elf64_Rela);
+        out_shdr.sh_addralign = @alignOf(elf.Elf64.Rela);
+        out_shdr.sh_entsize = @sizeOf(elf.Elf64.Rela);
         out_shdr.sh_flags |= elf.SHF_INFO_LINK;
     }
 }
@@ -1368,10 +1368,10 @@ fn preadShdrContentsAlloc(self: Object, gpa: Allocator, io: Io, handle: Io.File,
 }
 
 /// Caller owns the memory.
-fn preadRelocsAlloc(self: Object, gpa: Allocator, io: Io, handle: Io.File, shndx: u32) ![]align(1) const elf.Elf64_Rela {
+fn preadRelocsAlloc(self: Object, gpa: Allocator, io: Io, handle: Io.File, shndx: u32) ![]align(1) const elf.Elf64.Rela {
     const raw = try self.preadShdrContentsAlloc(gpa, io, handle, shndx);
-    const num = @divExact(raw.len, @sizeOf(elf.Elf64_Rela));
-    return @as([*]align(1) const elf.Elf64_Rela, @ptrCast(raw.ptr))[0..num];
+    const num = @divExact(raw.len, @sizeOf(elf.Elf64.Rela));
+    return @as([*]align(1) const elf.Elf64.Rela, @ptrCast(raw.ptr))[0..num];
 }
 
 const AddAtomArgs = struct {

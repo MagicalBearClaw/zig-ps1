@@ -65,7 +65,7 @@ verneed: VerneedSection = .{},
 /// .got section
 got: GotSection = .{},
 /// .rela.dyn section
-rela_dyn: std.ArrayList(elf.Elf64_Rela) = .empty,
+rela_dyn: std.ArrayList(elf.Elf64.Rela) = .empty,
 /// .dynamic section
 dynamic: DynamicSection = .{},
 /// .hash section
@@ -81,7 +81,7 @@ plt_got: PltGotSection = .{},
 /// .copyrel section
 copy_rel: CopyRelSection = .{},
 /// .rela.plt section
-rela_plt: std.ArrayList(elf.Elf64_Rela) = .empty,
+rela_plt: std.ArrayList(elf.Elf64.Rela) = .empty,
 /// SHT_GROUP sections
 /// Applies only to a relocatable.
 group_sections: std.ArrayList(GroupSection) = .empty,
@@ -1922,8 +1922,8 @@ fn initSyntheticSections(self: *Elf) !void {
             .name = try self.insertShString(".rela.dyn"),
             .type = elf.SHT_RELA,
             .flags = elf.SHF_ALLOC,
-            .addralign = @alignOf(elf.Elf64_Rela),
-            .entsize = @sizeOf(elf.Elf64_Rela),
+            .addralign = @alignOf(elf.Elf64.Rela),
+            .entsize = @sizeOf(elf.Elf64.Rela),
         });
     }
 
@@ -1941,8 +1941,8 @@ fn initSyntheticSections(self: *Elf) !void {
                 .name = try self.insertShString(".rela.plt"),
                 .type = elf.SHT_RELA,
                 .flags = elf.SHF_ALLOC,
-                .addralign = @alignOf(elf.Elf64_Rela),
-                .entsize = @sizeOf(elf.Elf64_Rela),
+                .addralign = @alignOf(elf.Elf64.Rela),
+                .entsize = @sizeOf(elf.Elf64.Rela),
             });
         }
     }
@@ -2579,11 +2579,11 @@ fn updateSectionSizes(self: *Elf) !void {
         for (self.objects.items) |index| {
             num += self.file(index).?.object.num_dynrelocs;
         }
-        shdrs[shndx].sh_size = num * @sizeOf(elf.Elf64_Rela);
+        shdrs[shndx].sh_size = num * @sizeOf(elf.Elf64.Rela);
     }
 
     if (self.section_indexes.rela_plt) |index| {
-        shdrs[index].sh_size = self.plt.numRela() * @sizeOf(elf.Elf64_Rela);
+        shdrs[index].sh_size = self.plt.numRela() * @sizeOf(elf.Elf64.Rela);
     }
 
     if (self.section_indexes.copy_rel) |index| {
@@ -3432,12 +3432,12 @@ fn addPhdr(self: *Elf, opts: struct {
 
 pub fn addRelaShdr(self: *Elf, name: u32, shndx: u32) !u32 {
     const entsize: u64 = switch (self.ptr_width) {
-        .p32 => @sizeOf(elf.Elf32_Rela),
-        .p64 => @sizeOf(elf.Elf64_Rela),
+        .p32 => @sizeOf(elf.Elf32.Rela),
+        .p64 => @sizeOf(elf.Elf64.Rela),
     };
     const addralign: u64 = switch (self.ptr_width) {
-        .p32 => @alignOf(elf.Elf32_Rela),
-        .p64 => @alignOf(elf.Elf64_Rela),
+        .p32 => @alignOf(elf.Elf32.Rela),
+        .p64 => @alignOf(elf.Elf64.Rela),
     };
     return self.addSection(.{
         .name = name,
@@ -3508,17 +3508,17 @@ pub fn addRelaDynAssumeCapacity(self: *Elf, opts: RelaDyn) void {
         opts.addend,
     });
     self.rela_dyn.appendAssumeCapacity(.{
-        .r_offset = opts.offset,
-        .r_info = (opts.sym << 32) | opts.type,
-        .r_addend = opts.addend,
+        .offset = opts.offset,
+        .info = .{ .sym = @intCast(opts.sym), .type = opts.type },
+        .addend = opts.addend,
     });
 }
 
 fn sortRelaDyn(self: *Elf) void {
     const Sort = struct {
-        fn rank(rel: elf.Elf64_Rela, ctx: *Elf) u2 {
+        fn rank(rel: elf.Elf64.Rela, ctx: *Elf) u2 {
             const cpu_arch = ctx.getTarget().cpu.arch;
-            const r_type = rel.r_type();
+            const r_type = rel.info.type;
             const r_kind = relocation.decode(r_type, cpu_arch).?;
             return switch (r_kind) {
                 .rel => 0,
@@ -3527,15 +3527,15 @@ fn sortRelaDyn(self: *Elf) void {
             };
         }
 
-        pub fn lessThan(ctx: *Elf, lhs: elf.Elf64_Rela, rhs: elf.Elf64_Rela) bool {
+        pub fn lessThan(ctx: *Elf, lhs: elf.Elf64.Rela, rhs: elf.Elf64.Rela) bool {
             if (rank(lhs, ctx) == rank(rhs, ctx)) {
-                if (lhs.r_sym() == rhs.r_sym()) return lhs.r_offset < rhs.r_offset;
-                return lhs.r_sym() < rhs.r_sym();
+                if (lhs.info.sym == rhs.info.sym) return lhs.offset < rhs.offset;
+                return lhs.info.sym < rhs.info.sym;
             }
             return rank(lhs, ctx) < rank(rhs, ctx);
         }
     };
-    mem.sort(elf.Elf64_Rela, self.rela_dyn.items, self, Sort.lessThan);
+    mem.sort(elf.Elf64.Rela, self.rela_dyn.items, self, Sort.lessThan);
 }
 
 pub fn calcNumIRelativeRelocs(self: *Elf) usize {
@@ -4345,24 +4345,24 @@ fn createThunks(elf_file: *Elf, atom_list: *AtomList) !void {
             for (atom_ptr.relocs(elf_file)) |rel| {
                 const is_reachable = switch (cpu_arch) {
                     .aarch64, .aarch64be => r: {
-                        const r_type: elf.R_AARCH64 = @fromBackingInt(@intCast(rel.r_type()));
+                        const r_type: elf.R_AARCH64 = @fromBackingInt(@intCast(rel.info.type));
                         if (r_type != .CALL26 and r_type != .JUMP26) break :r true;
-                        const target_ref = file_ptr.resolveSymbol(rel.r_sym(), elf_file);
+                        const target_ref = file_ptr.resolveSymbol(rel.info.sym, elf_file);
                         const target = elf_file.symbol(target_ref).?;
                         if (target.flags.has_plt) break :r false;
                         if (atom_ptr.output_section_index != target.output_section_index) break :r false;
                         const target_atom = target.atom(elf_file).?;
                         if (target_atom.value == -1) break :r false;
-                        const saddr = atom_ptr.address(elf_file) + @as(i64, @intCast(rel.r_offset));
+                        const saddr = atom_ptr.address(elf_file) + @as(i64, @intCast(rel.offset));
                         const taddr = target.address(.{}, elf_file);
-                        _ = math.cast(i28, taddr + rel.r_addend - saddr) orelse break :r false;
+                        _ = math.cast(i28, taddr + rel.addend - saddr) orelse break :r false;
                         break :r true;
                     },
                     .x86_64, .riscv64, .riscv64be => unreachable,
                     else => @panic("unsupported arch"),
                 };
                 if (is_reachable) continue;
-                const target = file_ptr.resolveSymbol(rel.r_sym(), elf_file);
+                const target = file_ptr.resolveSymbol(rel.info.sym, elf_file);
                 try thunk_ptr.symbols.put(gpa, target, {});
             }
             atom_ptr.addExtra(.{ .thunk = thunk_index }, elf_file);

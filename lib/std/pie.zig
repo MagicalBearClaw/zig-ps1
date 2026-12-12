@@ -409,18 +409,18 @@ pub fn relocate(phdrs: []const elf.ElfN.Phdr) void {
         ));
         for (rels) |r| {
             if (r.r_type() != R_RELATIVE) continue;
-            @as(*usize, @ptrFromInt(base_addr + r.r_offset)).* += base_addr;
+            @as(*usize, @ptrFromInt(base_addr + r.offset)).* += base_addr;
         }
     }
 
     const rela = sorted_dynv[@backingInt(elf.DT.RELA)];
     if (rela != 0) {
-        const relas: []const elf.Rela = @ptrCast(@alignCast(
-            @as([*]align(@alignOf(elf.Rela)) const u8, @ptrFromInt(base_addr + rela))[0..sorted_dynv[@backingInt(elf.DT.RELASZ)]],
+        const relas: []const elf.ElfN.Rela = @ptrCast(@alignCast(
+            @as([*]align(@alignOf(elf.ElfN.Rela)) const u8, @ptrFromInt(base_addr + rela))[0..sorted_dynv[@backingInt(elf.DT.RELASZ)]],
         ));
         for (relas) |r| {
-            if (r.r_type() != R_RELATIVE) continue;
-            @as(*usize, @ptrFromInt(base_addr + r.r_offset)).* = base_addr + @as(usize, @bitCast(r.r_addend));
+            if (r.info.type != R_RELATIVE) continue;
+            @as(*usize, @ptrFromInt(base_addr + r.offset)).* = base_addr + @as(usize, @bitCast(r.addend));
         }
     }
 
