@@ -200,7 +200,7 @@ pub fn dump(d: *Objdump) Objdump.Error!void {
     };
     assert(std.mem.eql(u8, &ident.magic, std.elf.MAGIC)); // checked by `identify`
     switch (ident.class) {
-        .NONE => return d.fail("unsupported EI.CLASS value 'ELFCLASSNONE'", .{}),
+        .NONE => return d.fail("unsupported EI.CLASS value 'CLASS.NONE'", .{}),
         _ => return d.fail("unknown EI.CLASS value '{d}'", .{ident.class}),
         .@"32", .@"64" => {},
     }

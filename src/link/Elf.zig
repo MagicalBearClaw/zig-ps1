@@ -1534,8 +1534,8 @@ pub fn writeElfHeader(self: *Elf) !void {
     index += 4;
 
     hdr_buf[index] = switch (self.ptr_width) {
-        .p32 => elf.ELFCLASS32,
-        .p64 => elf.ELFCLASS64,
+        .p32 => @backingInt(elf.CLASS.@"32"),
+        .p64 => @backingInt(elf.CLASS.@"64"),
     };
     index += 1;
 

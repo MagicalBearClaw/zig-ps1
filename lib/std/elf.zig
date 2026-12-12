@@ -1309,8 +1309,8 @@ pub const Header = struct {
         };
 
         return switch (buf[EI.CLASS]) {
-            ELFCLASS32 => .init(try r.takeStruct(Elf32_Ehdr, endian), endian),
-            ELFCLASS64 => .init(try r.takeStruct(Elf64_Ehdr, endian), endian),
+            @backingInt(CLASS.@"32") => .init(try r.takeStruct(Elf32_Ehdr, endian), endian),
+            @backingInt(CLASS.@"64") => .init(try r.takeStruct(Elf64_Ehdr, endian), endian),
             else => return error.InvalidElfClass,
         };
     }
