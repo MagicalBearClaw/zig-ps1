@@ -2047,7 +2047,7 @@ fn initSyntheticSections(self: *Elf) !void {
                     .name = try self.insertShString(".gnu.version_r"),
                     .flags = elf.SHF_ALLOC,
                     .type = elf.SHT_GNU_VERNEED,
-                    .addralign = @alignOf(elf.Elf64_Verneed),
+                    .addralign = @alignOf(elf.Verneed),
                 });
             }
         }

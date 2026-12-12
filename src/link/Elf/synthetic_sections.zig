@@ -1319,7 +1319,7 @@ pub const GnuHashSection = struct {
 };
 
 pub const VerneedSection = struct {
-    verneed: std.ArrayList(elf.Elf64_Verneed) = .empty,
+    verneed: std.ArrayList(elf.Verneed) = .empty,
     vernaux: std.ArrayList(elf.Vernaux) = .empty,
     index: elf.Versym = .{ .VERSION = elf.Versym.GLOBAL.VERSION + 1, .HIDDEN = false },
 
@@ -1398,38 +1398,38 @@ pub const VerneedSection = struct {
         // Fixup offsets
         var count: usize = 0;
         var verneed_off: u32 = 0;
-        var vernaux_off: u32 = @as(u32, @intCast(vern.verneed.items.len)) * @sizeOf(elf.Elf64_Verneed);
+        var vernaux_off: u32 = @as(u32, @intCast(vern.verneed.items.len)) * @sizeOf(elf.Verneed);
         for (vern.verneed.items, 0..) |*vsym, vsym_i| {
-            if (vsym_i < vern.verneed.items.len - 1) vsym.vn_next = @sizeOf(elf.Elf64_Verneed);
-            vsym.vn_aux = vernaux_off - verneed_off;
+            if (vsym_i < vern.verneed.items.len - 1) vsym.next = @sizeOf(elf.Verneed);
+            vsym.aux = vernaux_off - verneed_off;
             var inner_off: u32 = 0;
-            for (vern.vernaux.items[count..][0..vsym.vn_cnt], 0..) |*vaux, vaux_i| {
-                if (vaux_i < vsym.vn_cnt - 1) vaux.next = @sizeOf(elf.Vernaux);
+            for (vern.vernaux.items[count..][0..vsym.cnt], 0..) |*vaux, vaux_i| {
+                if (vaux_i < vsym.cnt - 1) vaux.next = @sizeOf(elf.Vernaux);
                 inner_off += @sizeOf(elf.Vernaux);
             }
             vernaux_off += inner_off;
-            verneed_off += @sizeOf(elf.Elf64_Verneed);
-            count += vsym.vn_cnt;
+            verneed_off += @sizeOf(elf.Verneed);
+            count += vsym.cnt;
         }
     }
 
-    fn addVerneed(vern: *VerneedSection, soname: []const u8, elf_file: *Elf) !*elf.Elf64_Verneed {
+    fn addVerneed(vern: *VerneedSection, soname: []const u8, elf_file: *Elf) !*elf.Verneed {
         const comp = elf_file.base.comp;
         const gpa = comp.gpa;
         const sym = try vern.verneed.addOne(gpa);
         sym.* = .{
-            .vn_version = 1,
-            .vn_cnt = 0,
-            .vn_file = try elf_file.insertDynString(soname),
-            .vn_aux = 0,
-            .vn_next = 0,
+            .version = 1,
+            .cnt = 0,
+            .file = try elf_file.insertDynString(soname),
+            .aux = 0,
+            .next = 0,
         };
         return sym;
     }
 
     fn addVernaux(
         vern: *VerneedSection,
-        verneed_sym: *elf.Elf64_Verneed,
+        verneed_sym: *elf.Verneed,
         version: [:0]const u8,
         elf_file: *Elf,
     ) !elf.Vernaux {
@@ -1443,17 +1443,17 @@ pub const VerneedSection = struct {
             .name = try elf_file.insertDynString(version),
             .next = 0,
         };
-        verneed_sym.vn_cnt += 1;
+        verneed_sym.cnt += 1;
         vern.index.VERSION += 1;
         return sym.*;
     }
 
     pub fn size(vern: VerneedSection) usize {
-        return vern.verneed.items.len * @sizeOf(elf.Elf64_Verneed) + vern.vernaux.items.len * @sizeOf(elf.Vernaux);
+        return vern.verneed.items.len * @sizeOf(elf.Verneed) + vern.vernaux.items.len * @sizeOf(elf.Vernaux);
     }
 
     pub fn write(vern: VerneedSection, writer: *std.Io.Writer) !void {
-        try writer.writeSliceEndian(elf.Elf64_Verneed, vern.verneed.items, .little);
+        try writer.writeSliceEndian(elf.Verneed, vern.verneed.items, .little);
         try writer.writeSliceEndian(elf.Vernaux, vern.vernaux.items, .little);
     }
 };
