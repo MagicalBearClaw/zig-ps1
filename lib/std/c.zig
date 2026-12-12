@@ -7451,7 +7451,7 @@ pub const dirent = switch (native_os) {
         off: off_t,
         /// Length of this record.
         reclen: u16,
-        /// File type, one of DT_.
+        /// File type, one of DT.
         type: u8,
         pad0: u8 = 0,
         /// Length of the name member.

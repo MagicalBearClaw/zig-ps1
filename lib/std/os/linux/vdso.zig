@@ -47,11 +47,11 @@ pub fn lookup(vername: []const u8, name: []const u8) usize {
         while (dynv[i] != 0) : (i += 2) {
             const p = base +% dynv[i + 1];
             switch (dynv[i]) {
-                elf.DT_STRTAB => maybe_strings = @ptrFromInt(p),
-                elf.DT_SYMTAB => maybe_syms = @ptrFromInt(p),
-                elf.DT_HASH => maybe_hashtab = @ptrFromInt(p),
-                elf.DT_VERSYM => maybe_versym = @ptrFromInt(p),
-                elf.DT_VERDEF => maybe_verdef = @ptrFromInt(p),
+                @backingInt(elf.DT.STRTAB) => maybe_strings = @ptrFromInt(p),
+                @backingInt(elf.DT.SYMTAB) => maybe_syms = @ptrFromInt(p),
+                @backingInt(elf.DT.HASH) => maybe_hashtab = @ptrFromInt(p),
+                @backingInt(elf.DT.VERSYM) => maybe_versym = @ptrFromInt(p),
+                @backingInt(elf.DT.VERDEF) => maybe_verdef = @ptrFromInt(p),
                 else => {},
             }
         }

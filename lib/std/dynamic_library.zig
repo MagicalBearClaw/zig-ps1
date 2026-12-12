@@ -109,16 +109,16 @@ pub fn linkmap_iterator() error{InvalidExe}!LinkMap.Iterator {
 
     const link_map_ptr = init: {
         var i: usize = 0;
-        while (_DYNAMIC[i].d_tag != elf.DT_NULL) : (i += 1) {
+        while (_DYNAMIC[i].d_tag != @backingInt(elf.DT.NULL)) : (i += 1) {
             switch (_DYNAMIC[i].d_tag) {
-                elf.DT_DEBUG => {
+                @backingInt(elf.DT.DEBUG) => {
                     const ptr = @as(?*RDebug, @ptrFromInt(_DYNAMIC[i].d_val));
                     if (ptr) |r_debug| {
                         if (r_debug.version != 1) return error.InvalidExe;
                         break :init r_debug.map;
                     }
                 },
-                elf.DT_PLTGOT => {
+                @backingInt(elf.DT.PLTGOT) => {
                     const ptr = @as(?[*]usize, @ptrFromInt(_DYNAMIC[i].d_val));
                     if (ptr) |got_table| {
                         // The address to the link_map structure is stored in
@@ -194,8 +194,8 @@ pub const ElfDynLib = struct {
 
     // This implements enough to be able to load system libraries in general
     // Places where it differs from dlopen:
-    // - DT_RPATH of the calling binary is not used as a search path
-    // - DT_RUNPATH of the calling binary is not used as a search path
+    // - DT.RPATH of the calling binary is not used as a search path
+    // - DT.RUNPATH of the calling binary is not used as a search path
     // - /etc/ld.so.cache is not read
     fn resolveFromName(io: Io, path_or_name: []const u8, LD_LIBRARY_PATH: ?[]const u8) !Io.File {
         if (std.mem.findScalarPos(u8, path_or_name, 0, '/')) |_| {
@@ -328,12 +328,12 @@ pub const ElfDynLib = struct {
             while (dynv[i] != 0) : (i += 2) {
                 const p = base + dynv[i + 1];
                 switch (dynv[i]) {
-                    elf.DT_STRTAB => maybe_strings = @ptrFromInt(p),
-                    elf.DT_SYMTAB => maybe_syms = @ptrFromInt(p),
-                    elf.DT_HASH => maybe_hashtab = @ptrFromInt(p),
-                    elf.DT_GNU_HASH => maybe_gnu_hash = @ptrFromInt(p),
-                    elf.DT_VERSYM => maybe_versym = @ptrFromInt(p),
-                    elf.DT_VERDEF => maybe_verdef = @ptrFromInt(p),
+                    @backingInt(elf.DT.STRTAB) => maybe_strings = @ptrFromInt(p),
+                    @backingInt(elf.DT.SYMTAB) => maybe_syms = @ptrFromInt(p),
+                    @backingInt(elf.DT.HASH) => maybe_hashtab = @ptrFromInt(p),
+                    @backingInt(elf.DT.GNU_HASH) => maybe_gnu_hash = @ptrFromInt(p),
+                    @backingInt(elf.DT.VERSYM) => maybe_versym = @ptrFromInt(p),
+                    @backingInt(elf.DT.VERDEF) => maybe_verdef = @ptrFromInt(p),
                     else => {},
                 }
             }

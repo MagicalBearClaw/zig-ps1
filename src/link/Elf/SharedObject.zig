@@ -185,11 +185,11 @@ pub fn parseHeader(
     var soname_index: ?u32 = null;
     var verdefnum: ?u32 = null;
     for (dynamic_table) |entry| switch (entry.d_tag) {
-        elf.DT_SONAME => {
+        @backingInt(elf.DT.SONAME) => {
             if (entry.d_val >= strtab.items.len) return error.BadSonameIndex;
             soname_index = @intCast(entry.d_val);
         },
-        elf.DT_VERDEFNUM => {
+        @backingInt(elf.DT.VERDEFNUM) => {
             verdefnum = @intCast(entry.d_val);
         },
         else => continue,

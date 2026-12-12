@@ -1153,7 +1153,7 @@ fn scanDynamicSection(
                 all_sections[section.link].type == .STRTAB and
                 dyn.val != all_sections[section.link].addr)
             {
-                try d.warn("DT_STRTAB entry at index '{d}' in {t} section {q} does not match address of linked {t} section {q}", .{
+                try d.warn("DT.STRTAB entry at index '{d}' in {t} section {q} does not match address of linked {t} section {q}", .{
                     entry_index,
                     section.type,
                     section.name,
@@ -1165,18 +1165,18 @@ fn scanDynamicSection(
             else => {},
         }
     } else n: {
-        try d.warn("{t} section {q} has no terminating DT_NULL entry", .{
+        try d.warn("{t} section {q} has no terminating DT.NULL entry", .{
             section.type, section.name,
         });
         break :n max_entries;
     };
     section.contents = .{ .dynamic = entries[0..num_entries] };
 
-    // If the section has space for more entries, they should all be `DT_NULL` entries.
+    // If the section has space for more entries, they should all be `DT.NULL` entries.
     for (num_entries..max_entries) |_| {
         const trailing_dyn = try r.takeStruct(class.ElfN().Dyn, endian);
         if (trailing_dyn.tag.dt != .NULL) {
-            try d.warn("trailing entry in {t} section {q} is not DT_NULL", .{
+            try d.warn("trailing entry in {t} section {q} is not DT.NULL", .{
                 section.type, section.name,
             });
             break;

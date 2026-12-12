@@ -217,8 +217,8 @@ section_by_name: std.array_hash_map.Auto(Section.Merge.Entry.Ref(.shstrtab), voi
 /// * In a DSO (or static PIE), this means the index in `.dynsym` has changed.
 /// * Otherwise this is always empty.
 changed_symtab_index: std.array_hash_map.Auto(Symbol.Global.Index, void),
-/// Counts how many relocations are currently in `.rela.dyn` which would require a `DT_TEXTREL`
-/// entry in the `.dynamic` section. This allows adding `DT_TEXTREL` to the output `.dynamic`
+/// Counts how many relocations are currently in `.rela.dyn` which would require a `DT.TEXTREL`
+/// entry in the `.dynamic` section. This allows adding `DT.TEXTREL` to the output `.dynamic`
 /// section in `flush` only when it is actually necessary. See also `nodeAllowsDynamicReloc`.
 textrel_count: u32,
 entry_gsi: Symbol.Global.Index.Optional,
@@ -10190,12 +10190,12 @@ fn loadDso(
             };
             defer gpa.free(verdef);
 
-            // Find the DT_SONAME dynamic entry so that it can become our DT_NEEDED entry.
+            // Find the DT.SONAME dynamic entry so that it can become our DT.NEEDED entry.
             try fr.seekTo(shdr.dynamic.offset);
             const soname: []const u8 = for (0..dynnum) |_| {
                 const tag = try r.takeInt(ElfN.Addr, target_endian);
                 const val = try r.takeInt(ElfN.Addr, target_endian);
-                if (tag == std.elf.DT_SONAME) {
+                if (tag == @backingInt(std.elf.DT.SONAME)) {
                     // val is a dynstr index
                     if (val >= dynstr.len) {
                         return diags.failParse(path, "bad soname string", .{});
@@ -11039,74 +11039,74 @@ fn flushDynamic(elf: *Elf) void {
                 dynamic_entries[dynamic_index..][0..elf.needed.count()],
                 elf.needed.keys(),
             ) |*dynamic_entry, needed| {
-                dynamic_entry.* = .{ std.elf.DT_NEEDED, @backingInt(needed) };
+                dynamic_entry.* = .{ @backingInt(std.elf.DT.NEEDED), @backingInt(needed) };
             }
             dynamic_index += elf.needed.count();
 
             if (elf.dynamic.soname.entry != .empty) {
-                dynamic_entries[dynamic_index] = .{ std.elf.DT_SONAME, @backingInt(elf.dynamic.soname) };
+                dynamic_entries[dynamic_index] = .{ @backingInt(std.elf.DT.SONAME), @backingInt(elf.dynamic.soname) };
                 dynamic_index += 1;
             }
             if (elf.dynamic.rpath.entry != .empty) {
-                dynamic_entries[dynamic_index] = .{ std.elf.DT_RUNPATH, @backingInt(elf.dynamic.rpath) };
+                dynamic_entries[dynamic_index] = .{ @backingInt(std.elf.DT.RUNPATH), @backingInt(elf.dynamic.rpath) };
                 dynamic_index += 1;
             }
             if (elf.dynamic.flags != 0) {
-                dynamic_entries[dynamic_index] = .{ std.elf.DT_FLAGS, elf.dynamic.flags };
+                dynamic_entries[dynamic_index] = .{ @backingInt(std.elf.DT.FLAGS), elf.dynamic.flags };
                 dynamic_index += 1;
             }
             if (elf.dynamic.flags_1 != 0) {
-                dynamic_entries[dynamic_index] = .{ std.elf.DT_FLAGS_1, elf.dynamic.flags_1 };
+                dynamic_entries[dynamic_index] = .{ @backingInt(std.elf.DT.FLAGS_1), elf.dynamic.flags_1 };
                 dynamic_index += 1;
             }
             if (comp.config.output_mode == .Exe) {
-                dynamic_entries[dynamic_index] = .{ std.elf.DT_DEBUG, 0 };
+                dynamic_entries[dynamic_index] = .{ @backingInt(std.elf.DT.DEBUG), 0 };
                 dynamic_index += 1;
             }
             if (elf.textrel_count > 0) {
-                dynamic_entries[dynamic_index] = .{ std.elf.DT_TEXTREL, 0 };
+                dynamic_entries[dynamic_index] = .{ @backingInt(std.elf.DT.TEXTREL), 0 };
                 dynamic_index += 1;
             }
             if (elf.shndx.init_array != .UNDEF) {
                 dynamic_entries[dynamic_index..][0..2].* = .{
-                    .{ std.elf.DT_INIT_ARRAY, @intCast(elf.shndx.init_array.vaddr(elf)) },
-                    .{ std.elf.DT_INIT_ARRAYSZ, @intCast(elf.shndx.init_array.size(elf)) },
+                    .{ @backingInt(std.elf.DT.INIT_ARRAY), @intCast(elf.shndx.init_array.vaddr(elf)) },
+                    .{ @backingInt(std.elf.DT.INIT_ARRAYSZ), @intCast(elf.shndx.init_array.size(elf)) },
                 };
                 dynamic_index += 2;
             }
             if (elf.shndx.fini_array != .UNDEF) {
                 dynamic_entries[dynamic_index..][0..2].* = .{
-                    .{ std.elf.DT_FINI_ARRAY, @intCast(elf.shndx.fini_array.vaddr(elf)) },
-                    .{ std.elf.DT_FINI_ARRAYSZ, @intCast(elf.shndx.fini_array.size(elf)) },
+                    .{ @backingInt(std.elf.DT.FINI_ARRAY), @intCast(elf.shndx.fini_array.vaddr(elf)) },
+                    .{ @backingInt(std.elf.DT.FINI_ARRAYSZ), @intCast(elf.shndx.fini_array.size(elf)) },
                 };
                 dynamic_index += 2;
             }
             if (elf.shndx.preinit_array != .UNDEF) {
                 dynamic_entries[dynamic_index..][0..2].* = .{
-                    .{ std.elf.DT_PREINIT_ARRAY, @intCast(elf.shndx.preinit_array.vaddr(elf)) },
-                    .{ std.elf.DT_PREINIT_ARRAYSZ, @intCast(elf.shndx.preinit_array.size(elf)) },
+                    .{ @backingInt(std.elf.DT.PREINIT_ARRAY), @intCast(elf.shndx.preinit_array.vaddr(elf)) },
+                    .{ @backingInt(std.elf.DT.PREINIT_ARRAYSZ), @intCast(elf.shndx.preinit_array.size(elf)) },
                 };
                 dynamic_index += 2;
             }
             if (use_plt) {
-                // The `DT_PLTGOT` entry usually points to `.got.plt`, but on targets where that
+                // The `DT.PLTGOT` entry usually points to `.got.plt`, but on targets where that
                 // section does not exist it instead points to `.plt`.
                 const pltgot_shndx: Section.Index = switch (elf.targetPltInfo().got_plt != null) {
                     true => elf.shndx.got_plt,
                     false => elf.shndx.plt,
                 };
                 dynamic_entries[dynamic_index..][0..4].* = .{
-                    .{ std.elf.DT_JMPREL, @intCast(elf.shndx.rela_plt.vaddr(elf)) },
-                    .{ std.elf.DT_PLTGOT, @intCast(pltgot_shndx.vaddr(elf)) },
-                    .{ std.elf.DT_PLTRELSZ, @intCast(elf.shndx.rela_plt.size(elf)) },
-                    .{ std.elf.DT_PLTREL, std.elf.DT_RELA },
+                    .{ @backingInt(std.elf.DT.JMPREL), @intCast(elf.shndx.rela_plt.vaddr(elf)) },
+                    .{ @backingInt(std.elf.DT.PLTGOT), @intCast(pltgot_shndx.vaddr(elf)) },
+                    .{ @backingInt(std.elf.DT.PLTRELSZ), @intCast(elf.shndx.rela_plt.size(elf)) },
+                    .{ @backingInt(std.elf.DT.PLTREL), @backingInt(std.elf.DT.RELA) },
                 };
                 dynamic_index += 4;
             }
             if (elf.verneed.count() > 0) {
                 dynamic_entries[dynamic_index..][0..2].* = .{
-                    .{ std.elf.DT_VERNEED, @intCast(elf.shndx.gnu_version_r.vaddr(elf)) },
-                    .{ std.elf.DT_VERNEEDNUM, verneed_num: {
+                    .{ @backingInt(std.elf.DT.VERNEED), @intCast(elf.shndx.gnu_version_r.vaddr(elf)) },
+                    .{ @backingInt(std.elf.DT.VERNEEDNUM), verneed_num: {
                         const shdr = @field(elf.shdrPtr(elf.shndx.gnu_version_r), @tagName(class));
                         break :verneed_num elf.targetLoad(&shdr.info);
                     } },
@@ -11115,26 +11115,26 @@ fn flushDynamic(elf: *Elf) void {
             }
             {
                 // We need `verdef` even if no versioned symbols are defined because we are emitting
-                // a `DT_VERSYM` which will define symbols using `VER_NDX_GLOBAL`. We could omit
-                // this if we also omitted `DT_VERSYM`.
+                // a `DT.VERSYM` which will define symbols using `VER_NDX_GLOBAL`. We could omit
+                // this if we also omitted `DT.VERSYM`.
                 dynamic_entries[dynamic_index..][0..2].* = .{
-                    .{ std.elf.DT_VERDEF, @intCast(elf.shndx.gnu_version_d.vaddr(elf)) },
-                    .{ std.elf.DT_VERDEFNUM, @intCast(elf.verdef.count() + 1) },
+                    .{ @backingInt(std.elf.DT.VERDEF), @intCast(elf.shndx.gnu_version_d.vaddr(elf)) },
+                    .{ @backingInt(std.elf.DT.VERDEFNUM), @intCast(elf.verdef.count() + 1) },
                 };
                 dynamic_index += 2;
             }
 
             dynamic_entries[dynamic_index..][0..10].* = .{
-                .{ std.elf.DT_RELA, @intCast(elf.shndx.rela_dyn.vaddr(elf)) },
-                .{ std.elf.DT_RELASZ, @intCast(elf.shndx.rela_dyn.size(elf)) },
-                .{ std.elf.DT_RELAENT, @sizeOf(ElfN.Rela) },
-                .{ std.elf.DT_SYMTAB, @intCast(elf.shndx.dynsym.vaddr(elf)) },
-                .{ std.elf.DT_SYMENT, @sizeOf(ElfN.Sym) },
-                .{ std.elf.DT_STRTAB, @intCast(elf.shndx.dynstr.vaddr(elf)) },
-                .{ std.elf.DT_STRSZ, @intCast(elf.shndx.dynstr.size(elf)) },
-                .{ std.elf.DT_VERSYM, @intCast(elf.shndx.gnu_version.vaddr(elf)) },
-                .{ std.elf.DT_HASH, @intCast(elf.shndx.hash.vaddr(elf)) },
-                .{ std.elf.DT_NULL, 0 },
+                .{ @backingInt(std.elf.DT.RELA), @intCast(elf.shndx.rela_dyn.vaddr(elf)) },
+                .{ @backingInt(std.elf.DT.RELASZ), @intCast(elf.shndx.rela_dyn.size(elf)) },
+                .{ @backingInt(std.elf.DT.RELAENT), @sizeOf(ElfN.Rela) },
+                .{ @backingInt(std.elf.DT.SYMTAB), @intCast(elf.shndx.dynsym.vaddr(elf)) },
+                .{ @backingInt(std.elf.DT.SYMENT), @sizeOf(ElfN.Sym) },
+                .{ @backingInt(std.elf.DT.STRTAB), @intCast(elf.shndx.dynstr.vaddr(elf)) },
+                .{ @backingInt(std.elf.DT.STRSZ), @intCast(elf.shndx.dynstr.size(elf)) },
+                .{ @backingInt(std.elf.DT.VERSYM), @intCast(elf.shndx.gnu_version.vaddr(elf)) },
+                .{ @backingInt(std.elf.DT.HASH), @intCast(elf.shndx.hash.vaddr(elf)) },
+                .{ @backingInt(std.elf.DT.NULL), 0 },
             };
             dynamic_index += 10;
 
@@ -11986,7 +11986,7 @@ fn updateGotEntry(elf: *Elf, got_index: usize) void {
 /// returns `.not_alloc`.
 ///
 /// Otherwise, returns `.ok_textrel` if placing a dynamic relocation in this node requires the
-/// presence of a `DT_TEXTREL` dynamic entry, or `.ok` otherwise.
+/// presence of a `DT.TEXTREL` dynamic entry, or `.ok` otherwise.
 fn nodeAllowsDynamicReloc(
     elf: *const Elf,
     node: MappedFile.Node.Index,

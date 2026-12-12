@@ -376,7 +376,7 @@ pub fn relocate(phdrs: []const elf.ElfN.Phdr) void {
     {
         // `dynv` has no defined order. Fix that.
         var i: usize = 0;
-        while (dynv[i].d_tag != elf.DT_NULL) : (i += 1) {
+        while (dynv[i].d_tag != @backingInt(elf.DT.NULL)) : (i += 1) {
             if (dynv[i].d_tag < elf.DT_NUM) sorted_dynv[@bitCast(dynv[i].d_tag)] = dynv[i].d_val;
         }
     }
@@ -386,14 +386,14 @@ pub fn relocate(phdrs: []const elf.ElfN.Phdr) void {
         const count: elf.Addr = blk: {
             // This is an architecture-specific tag, so not part of `sorted_dynv`.
             var i: usize = 0;
-            while (dynv[i].d_tag != elf.DT_NULL) : (i += 1) {
+            while (dynv[i].d_tag != @backingInt(elf.DT.NULL)) : (i += 1) {
                 if (dynv[i].d_tag == elf.DT_MIPS_LOCAL_GOTNO) break :blk dynv[i].d_val;
             }
 
             break :blk 0;
         };
 
-        const got: [*]usize = @ptrFromInt(base_addr + sorted_dynv[elf.DT_PLTGOT]);
+        const got: [*]usize = @ptrFromInt(base_addr + sorted_dynv[@backingInt(elf.DT.PLTGOT)]);
 
         for (0..count) |i| {
             got[i] += base_addr;
@@ -402,10 +402,10 @@ pub fn relocate(phdrs: []const elf.ElfN.Phdr) void {
 
     // Apply normal relocations.
 
-    const rel = sorted_dynv[elf.DT_REL];
+    const rel = sorted_dynv[@backingInt(elf.DT.REL)];
     if (rel != 0) {
         const rels: []const elf.Rel = @ptrCast(@alignCast(
-            @as([*]align(@alignOf(elf.Rel)) const u8, @ptrFromInt(base_addr + rel))[0..sorted_dynv[elf.DT_RELSZ]],
+            @as([*]align(@alignOf(elf.Rel)) const u8, @ptrFromInt(base_addr + rel))[0..sorted_dynv[@backingInt(elf.DT.RELSZ)]],
         ));
         for (rels) |r| {
             if (r.r_type() != R_RELATIVE) continue;
@@ -413,10 +413,10 @@ pub fn relocate(phdrs: []const elf.ElfN.Phdr) void {
         }
     }
 
-    const rela = sorted_dynv[elf.DT_RELA];
+    const rela = sorted_dynv[@backingInt(elf.DT.RELA)];
     if (rela != 0) {
         const relas: []const elf.Rela = @ptrCast(@alignCast(
-            @as([*]align(@alignOf(elf.Rela)) const u8, @ptrFromInt(base_addr + rela))[0..sorted_dynv[elf.DT_RELASZ]],
+            @as([*]align(@alignOf(elf.Rela)) const u8, @ptrFromInt(base_addr + rela))[0..sorted_dynv[@backingInt(elf.DT.RELASZ)]],
         ));
         for (relas) |r| {
             if (r.r_type() != R_RELATIVE) continue;
@@ -424,10 +424,10 @@ pub fn relocate(phdrs: []const elf.ElfN.Phdr) void {
         }
     }
 
-    const relr = sorted_dynv[elf.DT_RELR];
+    const relr = sorted_dynv[@backingInt(elf.DT.RELR)];
     if (relr != 0) {
         const relrs: []const elf.ElfN.Relr = @ptrCast(
-            @as([*]align(@alignOf(elf.ElfN.Relr)) const u8, @ptrFromInt(base_addr + relr))[0..sorted_dynv[elf.DT_RELRSZ]],
+            @as([*]align(@alignOf(elf.ElfN.Relr)) const u8, @ptrFromInt(base_addr + relr))[0..sorted_dynv[@backingInt(elf.DT.RELRSZ)]],
         );
         var current: [*]usize = undefined;
         for (relrs) |r| {
