@@ -364,12 +364,12 @@ pub fn relocate(phdrs: []const elf.ElfN.Phdr) void {
         @trap();
     };
 
-    var sorted_dynv: [elf.DT_NUM]elf.Addr = undefined;
+    var sorted_dynv: [elf.DT_NUM]elf.ElfN.Addr = undefined;
 
     // Zero-initialized this way to prevent the compiler from turning this into
     // `memcpy` or `memset` calls (which can require relocations).
     for (&sorted_dynv) |*dyn| {
-        const pdyn: *volatile elf.Addr = @ptrCast(dyn);
+        const pdyn: *volatile elf.ElfN.Addr = @ptrCast(dyn);
         pdyn.* = 0;
     }
 
@@ -383,7 +383,7 @@ pub fn relocate(phdrs: []const elf.ElfN.Phdr) void {
 
     // Deal with the GOT relocations that MIPS uses first.
     if (builtin.cpu.arch.isMips()) {
-        const count: elf.Addr = blk: {
+        const count: elf.ElfN.Addr = blk: {
             // This is an architecture-specific tag, so not part of `sorted_dynv`.
             var i: usize = 0;
             while (dynv[i].tag.dt != .NULL) : (i += 1) {
