@@ -1475,6 +1475,11 @@ fn analyzeBodyInner(
                         i += 1;
                         continue;
                     },
+                    .deprecated => {
+                        try sema.zirDeprecated(block, extended);
+                        i += 1;
+                        continue;
+                    },
                 };
             },
 
@@ -4246,6 +4251,15 @@ fn zirTryOperandTy(sema: *Sema, block: *Block, inst: Zir.Inst.Index, is_ref: boo
     } else {
         return Air.internedToRef(eu_ty.toIntern());
     }
+}
+
+fn zirDeprecated(sema: *Sema, block: *Block, extended: Zir.Inst.Extended.InstData) CompileError!void {
+    // Whether it trips the check is determined by the module configuration of the source location
+    // of the next entry in the reference trace.
+    const src_node: std.zig.Ast.Node.Offset = @fromBackingInt(@bitCast(extended.operand));
+    const src = block.nodeOffset(src_node);
+    return sema.fail(block, src, "reached deprecated code", .{});
+    // TODO add note: module foo configured with -fno-allow-deprecated
 }
 
 fn zirValidateCType(sema: *Sema, block: *Block, extended: Zir.Inst.Extended.InstData) CompileError!void {

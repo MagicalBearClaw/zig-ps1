@@ -1,0 +1,15 @@
+#zig build-obj {
+--name test -fno-emit-bin
+-Mroot=test.zig
+#}
+
+#write test.zig {
+const bad = @deprecated(42);
+pub export fn foo() usize {
+    return bad;
+}
+#}
+#update
+#check errors {
+test.zig:1:13: error: reached deprecated code
+#}
