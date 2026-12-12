@@ -118,21 +118,21 @@ pub fn parseHeader(
     stat: Stat,
     target: *const std.Target,
 ) !Header {
-    var ehdr: elf.Elf64_Ehdr = undefined;
+    var ehdr: elf.Elf64.Ehdr = undefined;
     {
         const buf = mem.asBytes(&ehdr);
         const amt = try file.readPositionalAll(io, buf, 0);
         if (amt != buf.len) return error.UnexpectedEndOfFile;
     }
-    if (!mem.eql(u8, ehdr.e_ident[0..4], "\x7fELF")) return error.BadMagic;
-    if (ehdr.e_ident[elf.EI.VERSION] != 1) return error.BadElfVersion;
-    if (ehdr.e_type != elf.ET.DYN) return error.NotSharedObject;
+    if (!mem.eql(u8, &ehdr.ident.magic, "\x7fELF")) return error.BadMagic;
+    if (ehdr.ident.version != 1) return error.BadElfVersion;
+    if (ehdr.type != .DYN) return error.NotSharedObject;
 
-    if (target.toElfMachine() != ehdr.e_machine)
-        return diags.failParse(file_path, "invalid ELF machine type: {s}", .{@tagName(ehdr.e_machine)});
+    if (target.toElfMachine() != ehdr.machine)
+        return diags.failParse(file_path, "invalid ELF machine type: {s}", .{@tagName(ehdr.machine)});
 
-    const shoff = std.math.cast(usize, ehdr.e_shoff) orelse return error.Overflow;
-    const shnum = std.math.cast(u32, ehdr.e_shnum) orelse return error.Overflow;
+    const shoff = std.math.cast(usize, ehdr.shoff) orelse return error.Overflow;
+    const shnum = std.math.cast(u32, ehdr.shnum) orelse return error.Overflow;
 
     const sections = try gpa.alloc(elf.Elf64_Shdr, shnum);
     errdefer gpa.free(sections);

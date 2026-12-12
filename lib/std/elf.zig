@@ -1297,7 +1297,7 @@ pub const Header = struct {
 
     /// If this function fails, seek position of `r` is unchanged.
     pub fn read(r: *Io.Reader) ReadError!Header {
-        const buf = try r.peek(@sizeOf(Elf64_Ehdr));
+        const buf = try r.peek(@sizeOf(Elf64.Ehdr));
 
         if (!mem.eql(u8, buf[0..4], MAGIC)) return error.InvalidElfMagic;
         if (buf[EI.VERSION] != 1) return error.InvalidElfVersion;
@@ -1309,8 +1309,8 @@ pub const Header = struct {
         };
 
         return switch (buf[EI.CLASS]) {
-            @backingInt(CLASS.@"32") => .init(try r.takeStruct(Elf32_Ehdr, endian), endian),
-            @backingInt(CLASS.@"64") => .init(try r.takeStruct(Elf64_Ehdr, endian), endian),
+            @backingInt(CLASS.@"32") => .init(try r.takeStruct(Elf32.Ehdr, endian), endian),
+            @backingInt(CLASS.@"64") => .init(try r.takeStruct(Elf64.Ehdr, endian), endian),
             else => return error.InvalidElfClass,
         };
     }
@@ -1320,23 +1320,23 @@ pub const Header = struct {
         comptime assert(@typeInfo(OSABI).@"enum".mode == .nonexhaustive);
         return .{
             .is_64 = switch (@TypeOf(hdr)) {
-                Elf32_Ehdr => false,
-                Elf64_Ehdr => true,
+                Elf32.Ehdr => false,
+                Elf64.Ehdr => true,
                 else => @compileError("bad type"),
             },
             .endian = endian,
-            .os_abi = @fromBackingInt(@intCast(hdr.e_ident[EI.OSABI])),
-            .abi_version = hdr.e_ident[EI.ABIVERSION],
-            .type = hdr.e_type,
-            .machine = hdr.e_machine,
-            .entry = hdr.e_entry,
-            .phoff = hdr.e_phoff,
-            .shoff = hdr.e_shoff,
-            .phentsize = hdr.e_phentsize,
-            .phnum = hdr.e_phnum,
-            .shentsize = hdr.e_shentsize,
-            .shnum = hdr.e_shnum,
-            .shstrndx = hdr.e_shstrndx,
+            .os_abi = hdr.ident.osabi,
+            .abi_version = hdr.ident.abiversion,
+            .type = hdr.type,
+            .machine = hdr.machine,
+            .entry = hdr.entry,
+            .phoff = hdr.phoff,
+            .shoff = hdr.shoff,
+            .phentsize = hdr.phentsize,
+            .phnum = hdr.phnum,
+            .shentsize = hdr.shentsize,
+            .shnum = hdr.shnum,
+            .shstrndx = hdr.shstrndx,
         };
     }
 };

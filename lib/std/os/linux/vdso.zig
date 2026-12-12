@@ -10,16 +10,16 @@ pub fn lookup(vername: []const u8, name: []const u8) usize {
     const vdso_addr = getauxval(std.elf.AT.SYSINFO_EHDR);
     if (vdso_addr == 0) return 0;
 
-    const eh = @as(*elf.Ehdr, @ptrFromInt(vdso_addr));
-    var ph_addr: usize = vdso_addr + eh.e_phoff;
+    const eh = @as(*elf.ElfN.Ehdr, @ptrFromInt(vdso_addr));
+    var ph_addr: usize = vdso_addr + eh.phoff;
 
     var maybe_dynv: ?[*]usize = null;
     var base: usize = maxInt(usize);
     {
         var i: usize = 0;
-        while (i < eh.e_phnum) : ({
+        while (i < eh.phnum) : ({
             i += 1;
-            ph_addr += eh.e_phentsize;
+            ph_addr += eh.phentsize;
         }) {
             const this_ph = @as(*elf.ElfN.Phdr, @ptrFromInt(ph_addr));
             switch (this_ph.type) {

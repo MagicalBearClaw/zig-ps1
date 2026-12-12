@@ -244,9 +244,9 @@ pub const ElfDynLib = struct {
         );
         defer posix.munmap(file_bytes);
 
-        const eh = @as(*elf.Ehdr, @ptrCast(file_bytes.ptr));
-        if (!mem.eql(u8, eh.e_ident[0..4], elf.MAGIC)) return error.NotElfFile;
-        if (eh.e_type != elf.ET.DYN) return error.NotDynamicLibrary;
+        const eh = @as(*elf.ElfN.Ehdr, @ptrCast(file_bytes.ptr));
+        if (!mem.eql(u8, &eh.ident.magic, elf.MAGIC)) return error.NotElfFile;
+        if (eh.type != .DYN) return error.NotDynamicLibrary;
 
         const elf_addr = @intFromPtr(file_bytes.ptr);
 
@@ -256,10 +256,10 @@ pub const ElfDynLib = struct {
         var virt_addr_end: usize = 0;
         {
             var i: usize = 0;
-            var ph_addr: usize = elf_addr + eh.e_phoff;
-            while (i < eh.e_phnum) : ({
+            var ph_addr: usize = elf_addr + eh.phoff;
+            while (i < eh.phnum) : ({
                 i += 1;
-                ph_addr += eh.e_phentsize;
+                ph_addr += eh.phentsize;
             }) {
                 const ph = @as(*elf.ElfN.Phdr, @ptrFromInt(ph_addr));
                 switch (ph.type) {
@@ -287,10 +287,10 @@ pub const ElfDynLib = struct {
         // Now iterate again and actually load all the program sections.
         {
             var i: usize = 0;
-            var ph_addr: usize = elf_addr + eh.e_phoff;
-            while (i < eh.e_phnum) : ({
+            var ph_addr: usize = elf_addr + eh.phoff;
+            while (i < eh.phnum) : ({
                 i += 1;
-                ph_addr += eh.e_phentsize;
+                ph_addr += eh.phentsize;
             }) {
                 const ph = @as(*elf.ElfN.Phdr, @ptrFromInt(ph_addr));
                 switch (ph.type) {

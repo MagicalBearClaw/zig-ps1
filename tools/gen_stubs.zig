@@ -276,7 +276,7 @@ const Parse = struct {
     arena: mem.Allocator,
     sym_table: *std.array_hash_map.String(MultiSym),
     sections: *std.array_hash_map.String(void),
-    elf_bytes: []align(@alignOf(elf.Elf64_Ehdr)) u8,
+    elf_bytes: []align(@alignOf(elf.Elf64.Ehdr)) u8,
     header: elf.Header,
     arch: Arch,
 };
@@ -301,7 +301,7 @@ pub fn main(init: std.process.Init) !void {
             libc_so_path,
             arena,
             .limited(100 * 1024 * 1024),
-            .of(elf.Elf64_Ehdr),
+            .of(elf.Elf64.Ehdr),
             null,
         ) catch |err| {
             std.debug.panic("unable to read '{s}/{s}': {t}", .{ build_all_path, libc_so_path, err });

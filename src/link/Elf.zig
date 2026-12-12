@@ -354,8 +354,8 @@ pub fn createEmpty(
             .p64 => @alignOf(elf.Elf64.Phdr),
         };
         const ehsize: u64 = switch (self.ptr_width) {
-            .p32 => @sizeOf(elf.Elf32_Ehdr),
-            .p64 => @sizeOf(elf.Elf64_Ehdr),
+            .p32 => @sizeOf(elf.Elf32.Ehdr),
+            .p64 => @sizeOf(elf.Elf64.Ehdr),
         };
         const phsize: u64 = switch (self.ptr_width) {
             .p32 => @sizeOf(elf.Elf32.Phdr),
@@ -499,7 +499,7 @@ fn detectAllocCollision(self: *Elf, start: u64, size: u64) !?u64 {
     const comp = self.base.comp;
     const io = comp.io;
     const small_ptr = self.ptr_width == .p32;
-    const ehdr_size: u64 = if (small_ptr) @sizeOf(elf.Elf32_Ehdr) else @sizeOf(elf.Elf64_Ehdr);
+    const ehdr_size: u64 = if (small_ptr) @sizeOf(elf.Elf32.Ehdr) else @sizeOf(elf.Elf64.Ehdr);
     if (start < ehdr_size)
         return ehdr_size;
 
@@ -1527,7 +1527,7 @@ pub fn writeElfHeader(self: *Elf) !void {
     if (diags.hasErrors()) return; // We had errors, so skip flushing to render the output unusable
 
     const comp = self.base.comp;
-    var hdr_buf: [@sizeOf(elf.Elf64_Ehdr)]u8 = undefined;
+    var hdr_buf: [@sizeOf(elf.Elf64.Ehdr)]u8 = undefined;
 
     var index: usize = 0;
     hdr_buf[0..4].* = elf.MAGIC.*;
@@ -1631,8 +1631,8 @@ pub fn writeElfHeader(self: *Elf) !void {
     index += 4;
 
     const e_ehsize: u16 = switch (self.ptr_width) {
-        .p32 => @sizeOf(elf.Elf32_Ehdr),
-        .p64 => @sizeOf(elf.Elf64_Ehdr),
+        .p32 => @sizeOf(elf.Elf32.Ehdr),
+        .p64 => @sizeOf(elf.Elf64.Ehdr),
     };
     mem.writeInt(u16, hdr_buf[index..][0..2], e_ehsize, endian);
     index += 2;
@@ -2672,8 +2672,8 @@ fn allocatePhdrTable(self: *Elf) error{OutOfMemory}!void {
     const phdr_table_load = &self.phdrs.items[self.phdr_indexes.table_load.int().?];
 
     const ehsize: u64 = switch (self.ptr_width) {
-        .p32 => @sizeOf(elf.Elf32_Ehdr),
-        .p64 => @sizeOf(elf.Elf64_Ehdr),
+        .p32 => @sizeOf(elf.Elf32.Ehdr),
+        .p64 => @sizeOf(elf.Elf64.Ehdr),
     };
     const phsize: u64 = switch (self.ptr_width) {
         .p32 => @sizeOf(elf.Elf32.Phdr),

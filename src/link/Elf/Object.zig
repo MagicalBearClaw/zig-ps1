@@ -32,7 +32,7 @@ path: Path,
 file_handle: File.HandleIndex,
 index: File.Index,
 
-header: ?elf.Elf64_Ehdr = null,
+header: ?elf.Elf64.Ehdr = null,
 shdrs: std.ArrayList(elf.Elf64_Shdr) = .empty,
 
 symtab: std.ArrayList(elf.Elf64_Sym) = .empty,
@@ -132,25 +132,25 @@ pub fn parseCommon(
     const offset = if (self.archive) |ar| ar.offset else 0;
     const file_size = (try handle.stat(io)).size;
 
-    const header_buffer = try Elf.preadAllAlloc(gpa, io, handle, offset, @sizeOf(elf.Elf64_Ehdr));
+    const header_buffer = try Elf.preadAllAlloc(gpa, io, handle, offset, @sizeOf(elf.Elf64.Ehdr));
     defer gpa.free(header_buffer);
-    self.header = @as(*align(1) const elf.Elf64_Ehdr, @ptrCast(header_buffer)).*;
-    if (!mem.eql(u8, self.header.?.e_ident[0..4], elf.MAGIC)) {
+    self.header = @as(*align(1) const elf.Elf64.Ehdr, @ptrCast(header_buffer)).*;
+    if (!mem.eql(u8, &self.header.?.ident.magic, elf.MAGIC)) {
         return diags.failParse(path, "not an ELF file", .{});
     }
 
     const em = target.toElfMachine();
-    if (em != self.header.?.e_machine) {
+    if (em != self.header.?.machine) {
         return diags.failParse(path, "invalid ELF machine type: {s}", .{
-            @tagName(self.header.?.e_machine),
+            @tagName(self.header.?.machine),
         });
     }
-    try validateEFlags(diags, path, target, self.header.?.e_flags);
+    try validateEFlags(diags, path, target, @backingInt(self.header.?.flags));
 
-    if (self.header.?.e_shnum == 0) return;
+    if (self.header.?.shnum == 0) return;
 
-    const shoff = math.cast(usize, self.header.?.e_shoff) orelse return error.Overflow;
-    const shnum = math.cast(usize, self.header.?.e_shnum) orelse return error.Overflow;
+    const shoff = math.cast(usize, self.header.?.shoff) orelse return error.Overflow;
+    const shnum = math.cast(usize, self.header.?.shnum) orelse return error.Overflow;
     const shsize = shnum * @sizeOf(elf.Elf64_Shdr);
     if (file_size < offset + shoff or file_size < offset + shoff + shsize) {
         return diags.failParse(path, "corrupt header: section header table extends past the end of file", .{});
@@ -169,7 +169,7 @@ pub fn parseCommon(
         }
     }
 
-    const shstrtab = try self.preadShdrContentsAlloc(gpa, io, handle, self.header.?.e_shstrndx);
+    const shstrtab = try self.preadShdrContentsAlloc(gpa, io, handle, self.header.?.shstrndx);
     defer gpa.free(shstrtab);
     for (self.shdrs.items) |shdr| {
         if (shdr.sh_name >= shstrtab.len) {
