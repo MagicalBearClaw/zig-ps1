@@ -131,7 +131,7 @@ pub fn address(symbol: Symbol, opts: struct { plt: bool = true, trampoline: bool
                 const sh_addr, const sh_size = blk: {
                     const shndx = elf_file.section_indexes.eh_frame orelse break :blk .{ 0, 0 };
                     const shdr = elf_file.sections.items(.shdr)[shndx];
-                    break :blk .{ shdr.sh_addr, shdr.sh_size };
+                    break :blk .{ shdr.addr, shdr.size };
                 };
                 if (mem.startsWith(u8, sym_name, "__EH_FRAME_BEGIN__") or
                     mem.startsWith(u8, sym_name, "__EH_FRAME_LIST__") or
@@ -179,7 +179,7 @@ pub fn pltGotAddress(symbol: Symbol, elf_file: *Elf) i64 {
     const extras = symbol.extra(elf_file);
     const shdr = elf_file.sections.items(.shdr)[elf_file.section_indexes.plt_got.?];
     const cpu_arch = elf_file.getTarget().cpu.arch;
-    return @intCast(shdr.sh_addr + extras.plt_got * PltGotSection.entrySize(cpu_arch));
+    return @intCast(shdr.addr + extras.plt_got * PltGotSection.entrySize(cpu_arch));
 }
 
 pub fn pltAddress(symbol: Symbol, elf_file: *Elf) i64 {
@@ -187,20 +187,20 @@ pub fn pltAddress(symbol: Symbol, elf_file: *Elf) i64 {
     const extras = symbol.extra(elf_file);
     const shdr = elf_file.sections.items(.shdr)[elf_file.section_indexes.plt.?];
     const cpu_arch = elf_file.getTarget().cpu.arch;
-    return @intCast(shdr.sh_addr + extras.plt * PltSection.entrySize(cpu_arch) + PltSection.preambleSize(cpu_arch));
+    return @intCast(shdr.addr + extras.plt * PltSection.entrySize(cpu_arch) + PltSection.preambleSize(cpu_arch));
 }
 
 pub fn gotPltAddress(symbol: Symbol, elf_file: *Elf) i64 {
     if (!symbol.flags.has_plt) return 0;
     const extras = symbol.extra(elf_file);
     const shdr = elf_file.sections.items(.shdr)[elf_file.section_indexes.got_plt.?];
-    return @intCast(shdr.sh_addr + extras.plt * 8 + GotPltSection.preamble_size);
+    return @intCast(shdr.addr + extras.plt * 8 + GotPltSection.preamble_size);
 }
 
 pub fn copyRelAddress(symbol: Symbol, elf_file: *Elf) i64 {
     if (!symbol.flags.has_copy_rel) return 0;
     const shdr = elf_file.sections.items(.shdr)[elf_file.section_indexes.copy_rel.?];
-    return @as(i64, @intCast(shdr.sh_addr)) + symbol.value;
+    return @as(i64, @intCast(shdr.addr)) + symbol.value;
 }
 
 pub fn tlsGdAddress(symbol: Symbol, elf_file: *Elf) i64 {
@@ -237,7 +237,7 @@ pub fn dsoAlignment(symbol: Symbol, elf_file: *Elf) !u64 {
     const shared_object = file_ptr.shared_object;
     const esym = symbol.elfSym(elf_file);
     const shdr = shared_object.parsed.sections[esym.st_shndx];
-    const alignment = @max(1, shdr.sh_addralign);
+    const alignment = @max(1, shdr.addralign);
     return if (esym.st_value == 0)
         alignment
     else
@@ -305,7 +305,7 @@ pub fn setOutputSym(symbol: Symbol, elf_file: *Elf, out: *elf.Elf64_Sym) void {
         }
         if (st_shndx == elf.SHN_ABS or st_shndx == elf.SHN_COMMON) break :blk symbol.address(.{ .plt = false }, elf_file);
         const shdr = elf_file.sections.items(.shdr)[st_shndx];
-        if (shdr.sh_flags & elf.SHF_TLS != 0 and file_ptr != .linker_defined)
+        if (shdr.flags.shf.TLS and file_ptr != .linker_defined)
             break :blk symbol.address(.{ .plt = false }, elf_file) - elf_file.tlsAddress();
         break :blk symbol.address(.{ .plt = false, .trampoline = false }, elf_file);
     };

@@ -560,14 +560,14 @@ fn newSymbolWithAtom(self: *ZigObject, allocator: Allocator, name_off: u32) !Sym
 }
 
 /// TODO actually create fake input shdrs and return that instead.
-pub fn inputShdr(self: *ZigObject, atom_index: Atom.Index, elf_file: *Elf) elf.Elf64_Shdr {
+pub fn inputShdr(self: *ZigObject, atom_index: Atom.Index, elf_file: *Elf) elf.Elf64.Shdr {
     const atom_ptr = self.atom(atom_index) orelse return Elf.null_shdr;
     const shndx = atom_ptr.output_section_index;
     var shdr = elf_file.sections.items(.shdr)[shndx];
-    shdr.sh_addr = 0;
-    shdr.sh_offset = 0;
-    shdr.sh_size = atom_ptr.size;
-    shdr.sh_addralign = atom_ptr.alignment.toByteUnits() orelse 1;
+    shdr.addr = 0;
+    shdr.offset = 0;
+    shdr.size = atom_ptr.size;
+    shdr.addralign = atom_ptr.alignment.toByteUnits() orelse 1;
     return shdr;
 }
 
@@ -654,8 +654,8 @@ pub fn scanRelocs(self: *ZigObject, elf_file: *Elf, undefs: anytype) !void {
         const atom_ptr = self.atom(atom_index) orelse continue;
         if (!atom_ptr.alive) continue;
         const shdr = atom_ptr.inputShdr(elf_file);
-        if (shdr.sh_flags & elf.SHF_ALLOC == 0) continue;
-        if (shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
+        if (!shdr.flags.shf.ALLOC) continue;
+        if (shdr.type == .NOBITS) continue;
         if (atom_ptr.scanRelocsRequiresCode(elf_file)) {
             // TODO ideally we don't have to fetch the code here.
             // Perhaps it would make sense to save the code until flush where we
@@ -742,13 +742,13 @@ pub fn readFileContents(self: *ZigObject, elf_file: *Elf) !void {
     const gpa = comp.gpa;
     const io = comp.io;
     const shsize: u64 = switch (elf_file.ptr_width) {
-        .p32 => @sizeOf(elf.Elf32_Shdr),
-        .p64 => @sizeOf(elf.Elf64_Shdr),
+        .p32 => @sizeOf(elf.Elf32.Shdr),
+        .p64 => @sizeOf(elf.Elf64.Shdr),
     };
     var end_pos: u64 = elf_file.shdr_table_offset.? + elf_file.sections.items(.shdr).len * shsize;
     for (elf_file.sections.items(.shdr)) |shdr| {
-        if (shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
-        end_pos = @max(end_pos, shdr.sh_offset + shdr.sh_size);
+        if (shdr.type == .NOBITS) continue;
+        end_pos = @max(end_pos, shdr.offset + shdr.size);
     }
     const size = std.math.cast(usize, end_pos) orelse return error.Overflow;
     try self.data.resize(gpa, size);
@@ -802,9 +802,9 @@ pub fn initRelaSections(self: *ZigObject, elf_file: *Elf) !void {
         if (self.relocs.items[rela_shndx].items.len == 0) continue;
         const out_shndx = atom_ptr.output_section_index;
         const out_shdr = elf_file.sections.items(.shdr)[out_shndx];
-        if (out_shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
+        if (out_shdr.type == .NOBITS) continue;
         const rela_sect_name = try gpa.printSentinel(".rela{s}", .{
-            elf_file.getShString(out_shdr.sh_name),
+            elf_file.getShString(out_shdr.name),
         }, 0);
         defer gpa.free(rela_sect_name);
         _ = elf_file.sectionByName(rela_sect_name) orelse
@@ -823,15 +823,15 @@ pub fn addAtomsToRelaSections(self: *ZigObject, elf_file: *Elf) !void {
         if (self.relocs.items[rela_shndx].items.len == 0) continue;
         const out_shndx = atom_ptr.output_section_index;
         const out_shdr = elf_file.sections.items(.shdr)[out_shndx];
-        if (out_shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
+        if (out_shdr.type == .NOBITS) continue;
         const rela_sect_name = try gpa.printSentinel(".rela{s}", .{
-            elf_file.getShString(out_shdr.sh_name),
+            elf_file.getShString(out_shdr.name),
         }, 0);
         defer gpa.free(rela_sect_name);
         const out_rela_shndx = elf_file.sectionByName(rela_sect_name).?;
         const out_rela_shdr = &elf_file.sections.items(.shdr)[out_rela_shndx];
-        out_rela_shdr.sh_info = out_shndx;
-        out_rela_shdr.sh_link = elf_file.section_indexes.symtab.?;
+        out_rela_shdr.info = out_shndx;
+        out_rela_shdr.link = elf_file.section_indexes.symtab.?;
         const atom_list = &elf_file.sections.items(.atom_list)[out_rela_shndx];
         try atom_list.append(gpa, .{ .index = atom_index, .file = self.index });
     }
@@ -1125,10 +1125,11 @@ fn getNavShdrIndex(
     if (ip.getNav(nav_index).resolved.?.@"linksection".unwrap()) |@"linksection"| {
         const section_name = @"linksection".toSlice(ip);
         if (elf_file.sectionByName(section_name)) |osec| {
+            const flags = elf_file.sections.items(.shdr)[osec].flags;
             if (is_func) {
-                elf_file.sections.items(.shdr)[osec].sh_flags |= elf.SHF_EXECINSTR;
+                elf_file.sections.items(.shdr)[osec].flags = @fromBackingInt(@backingInt(flags) | @backingInt(elf.SHF{ .EXECINSTR = true }));
             } else {
-                elf_file.sections.items(.shdr)[osec].sh_flags |= elf.SHF_WRITE;
+                elf_file.sections.items(.shdr)[osec].flags = @fromBackingInt(@backingInt(flags) | @backingInt(elf.SHF{ .WRITE = true }));
             }
             return osec;
         }
@@ -1140,90 +1141,90 @@ fn getNavShdrIndex(
         });
         const section_index = try self.addSectionSymbol(gpa, try self.addString(gpa, section_name), osec);
         if (std.mem.eql(u8, section_name, ".text")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = elf.SHF_ALLOC | elf.SHF_EXECINSTR;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{ .ALLOC = true, .EXECINSTR = true } };
             self.text_index = section_index;
         } else if (std.mem.startsWith(u8, section_name, ".text.")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = elf.SHF_ALLOC | elf.SHF_EXECINSTR;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{ .ALLOC = true, .EXECINSTR = true } };
         } else if (std.mem.eql(u8, section_name, ".rodata")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = elf.SHF_ALLOC;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{ .ALLOC = true } };
             self.rodata_index = section_index;
         } else if (std.mem.startsWith(u8, section_name, ".rodata.")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = elf.SHF_ALLOC;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{ .ALLOC = true } };
         } else if (std.mem.eql(u8, section_name, ".data.rel.ro")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{ .ALLOC = true, .WRITE = true } };
             self.data_relro_index = section_index;
         } else if (std.mem.eql(u8, section_name, ".data")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{ .ALLOC = true, .WRITE = true } };
             self.data_index = section_index;
         } else if (std.mem.startsWith(u8, section_name, ".data.")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{ .ALLOC = true, .WRITE = true } };
         } else if (std.mem.eql(u8, section_name, ".bss")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = @backingInt(elf.SHT.NOBITS);
-            shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
+            shdr.type = .NOBITS;
+            shdr.flags = .{ .shf = .{ .ALLOC = true, .WRITE = true } };
             self.bss_index = section_index;
         } else if (std.mem.startsWith(u8, section_name, ".bss.")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = @backingInt(elf.SHT.NOBITS);
-            shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
+            shdr.type = .NOBITS;
+            shdr.flags = .{ .shf = .{ .ALLOC = true, .WRITE = true } };
         } else if (std.mem.eql(u8, section_name, ".tdata")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE | elf.SHF_TLS;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{ .ALLOC = true, .WRITE = true, .TLS = true } };
             self.tdata_index = section_index;
         } else if (std.mem.startsWith(u8, section_name, ".tdata.")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE | elf.SHF_TLS;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{ .ALLOC = true, .WRITE = true, .TLS = true } };
         } else if (std.mem.eql(u8, section_name, ".tbss")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = @backingInt(elf.SHT.NOBITS);
-            shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE | elf.SHF_TLS;
+            shdr.type = .NOBITS;
+            shdr.flags = .{ .shf = .{ .ALLOC = true, .WRITE = true, .TLS = true } };
             self.tbss_index = section_index;
         } else if (std.mem.startsWith(u8, section_name, ".tbss.")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = @backingInt(elf.SHT.NOBITS);
-            shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE | elf.SHF_TLS;
+            shdr.type = .NOBITS;
+            shdr.flags = .{ .shf = .{ .ALLOC = true, .WRITE = true, .TLS = true } };
         } else if (std.mem.eql(u8, section_name, ".eh_frame")) {
             const target = &zcu.navFileScope(nav_index).mod.?.resolved_target.result;
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            if (target.cpu.arch == .x86_64) shdr.sh_type = @backingInt(elf.SHT.X86_64_UNWIND);
-            shdr.sh_flags = elf.SHF_ALLOC;
+            if (target.cpu.arch == .x86_64) shdr.type = .X86_64_UNWIND;
+            shdr.flags = .{ .shf = .{ .ALLOC = true } };
             self.eh_frame_index = section_index;
         } else if (std.mem.eql(u8, section_name, ".debug_info")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = 0;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{} };
             self.debug_info_index = section_index;
         } else if (std.mem.eql(u8, section_name, ".debug_abbrev")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = 0;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{} };
             self.debug_abbrev_index = section_index;
         } else if (std.mem.eql(u8, section_name, ".debug_aranges")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = 0;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{} };
             self.debug_aranges_index = section_index;
         } else if (std.mem.eql(u8, section_name, ".debug_str")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = 0;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{} };
             self.debug_str_index = section_index;
         } else if (std.mem.eql(u8, section_name, ".debug_line")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = 0;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{} };
             self.debug_line_index = section_index;
         } else if (std.mem.eql(u8, section_name, ".debug_line_str")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = 0;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{} };
             self.debug_line_str_index = section_index;
         } else if (std.mem.eql(u8, section_name, ".debug_loclists")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = 0;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{} };
             self.debug_loclists_index = section_index;
         } else if (std.mem.eql(u8, section_name, ".debug_rnglists")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = 0;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{} };
             self.debug_rnglists_index = section_index;
         } else if (std.mem.startsWith(u8, section_name, ".debug")) {
-            elf_file.sections.items(.shdr)[osec].sh_flags = 0;
+            elf_file.sections.items(.shdr)[osec].flags = .{ .shf = .{} };
         } else if (std.mem.eql(u8, section_name, ".preinit_array") or std.mem.startsWith(u8, section_name, ".preinit_array.")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = @backingInt(elf.SHT.PREINIT_ARRAY);
-            shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
+            shdr.type = .PREINIT_ARRAY;
+            shdr.flags = .{ .shf = .{ .ALLOC = true, .WRITE = true } };
         } else if (std.mem.eql(u8, section_name, ".init_array") or std.mem.startsWith(u8, section_name, ".init_array.")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = @backingInt(elf.SHT.INIT_ARRAY);
-            shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
+            shdr.type = .INIT_ARRAY;
+            shdr.flags = .{ .shf = .{ .ALLOC = true, .WRITE = true } };
         } else if (std.mem.eql(u8, section_name, ".fini_array") or std.mem.startsWith(u8, section_name, ".fini_array.")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = @backingInt(elf.SHT.FINI_ARRAY);
-            shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
+            shdr.type = .FINI_ARRAY;
+            shdr.flags = .{ .shf = .{ .ALLOC = true, .WRITE = true } };
         }
         return osec;
     }
@@ -1232,7 +1233,7 @@ fn getNavShdrIndex(
             return self.symbol(symbol_index).outputShndx(elf_file).?;
         const osec = try elf_file.addSection(.{
             .type = @backingInt(elf.SHT.PROGBITS),
-            .flags = elf.SHF_ALLOC | elf.SHF_EXECINSTR,
+            .flags = @backingInt(elf.SHF{ .ALLOC = true, .EXECINSTR = true }),
             .name = try elf_file.insertShString(".text"),
             .addralign = 1,
         });
@@ -1429,7 +1430,7 @@ fn updateNavCode(
     }
 
     const shdr = elf_file.sections.items(.shdr)[shdr_index];
-    if (shdr.sh_type != @backingInt(elf.SHT.NOBITS)) {
+    if (shdr.type != .NOBITS) {
         const file_offset = atom_ptr.offset(elf_file);
         elf_file.base.file.?.writePositionalAll(io, code, file_offset) catch |err|
             return elf_file.base.cgFail(nav_index, "failed to write to output file: {t}", .{err});
@@ -1485,7 +1486,7 @@ fn updateTlv(
     self.navs.getPtr(nav_index).?.allocated = true;
 
     const shdr = elf_file.sections.items(.shdr)[shndx];
-    if (shdr.sh_type != @backingInt(elf.SHT.NOBITS)) {
+    if (shdr.type != .NOBITS) {
         const file_offset = atom_ptr.offset(elf_file);
         elf_file.base.file.?.writePositionalAll(io, code, file_offset) catch |err|
             return elf_file.base.cgFail(nav_index, "failed to write to output file: {t}", .{err});
@@ -1544,7 +1545,7 @@ pub fn updateFunc(
     const shndx = try self.getNavShdrIndex(elf_file, zcu, func.owner_nav, sym_index, code);
     log.debug("setting shdr({x},{s}) for {f}", .{
         shndx,
-        elf_file.getShString(elf_file.sections.items(.shdr)[shndx].sh_name),
+        elf_file.getShString(elf_file.sections.items(.shdr)[shndx].name),
         ip.getNav(func.owner_nav).fqn.fmt(ip),
     });
     const old_rva, const old_alignment = blk: {
@@ -1674,10 +1675,10 @@ pub fn updateNav(
         const shndx = try self.getNavShdrIndex(elf_file, zcu, nav_index, sym_index, code);
         log.debug("setting shdr({x},{s}) for {f}", .{
             shndx,
-            elf_file.getShString(elf_file.sections.items(.shdr)[shndx].sh_name),
+            elf_file.getShString(elf_file.sections.items(.shdr)[shndx].name),
             nav.fqn.fmt(ip),
         });
-        if (elf_file.sections.items(.shdr)[shndx].sh_flags & elf.SHF_TLS != 0)
+        if (elf_file.sections.items(.shdr)[shndx].flags.shf.TLS)
             try self.updateTlv(elf_file, pt, nav_index, sym_index, shndx, code)
         else
             try self.updateNavCode(elf_file, pt, nav_index, sym_index, shndx, code, elf.STT_OBJECT);
@@ -2044,7 +2045,7 @@ pub fn allocateAtom(self: *ZigObject, atom_ptr: *Atom, requires_padding: bool, e
             self.debug_rnglists_section_dirty = true;
         }
     }
-    shdr.sh_addralign = @max(shdr.sh_addralign, atom_ptr.alignment.toByteUnits().?);
+    shdr.addralign = @max(shdr.addralign, atom_ptr.alignment.toByteUnits().?);
 
     // This function can also reallocate an atom.
     // In this case we need to "unplug" it from its previous location before

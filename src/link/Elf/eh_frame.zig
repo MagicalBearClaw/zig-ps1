@@ -13,7 +13,7 @@ pub const Fde = struct {
 
     pub fn address(fde: Fde, elf_file: *Elf) u64 {
         const base: u64 = if (elf_file.section_indexes.eh_frame) |shndx|
-            elf_file.sections.items(.shdr)[shndx].sh_addr
+            elf_file.sections.items(.shdr)[shndx].addr
         else
             0;
         return base + fde.out_offset;
@@ -89,7 +89,7 @@ pub const Cie = struct {
 
     pub fn address(cie: Cie, elf_file: *Elf) u64 {
         const base: u64 = if (elf_file.section_indexes.eh_frame) |shndx|
-            elf_file.sections.items(.shdr)[shndx].sh_addr
+            elf_file.sections.items(.shdr)[shndx].addr
         else
             0;
         return base + cie.out_offset;
@@ -300,7 +300,7 @@ fn resolveReloc(rec: anytype, sym: *const Symbol, rel: elf.Elf64.Rela, elf_file:
 
 pub fn writeEhFrame(elf_file: *Elf, writer: anytype) !void {
     relocs_log.debug("{x}: .eh_frame", .{
-        elf_file.sections.items(.shdr)[elf_file.section_indexes.eh_frame.?].sh_addr,
+        elf_file.sections.items(.shdr)[elf_file.section_indexes.eh_frame.?].addr,
     });
 
     var has_reloc_errors = false;
@@ -421,7 +421,7 @@ fn emitReloc(elf_file: *Elf, r_offset: u64, sym: *const Symbol, rel: elf.Elf64.R
 
 pub fn writeEhFrameRelocs(elf_file: *Elf, gpa: Allocator, relocs: *std.ArrayList(elf.Elf64.Rela)) !void {
     relocs_log.debug("{x}: .eh_frame", .{
-        elf_file.sections.items(.shdr)[elf_file.section_indexes.eh_frame.?].sh_addr,
+        elf_file.sections.items(.shdr)[elf_file.section_indexes.eh_frame.?].addr,
     });
 
     if (elf_file.zigObjectPtr()) |zo| zo: {
@@ -483,7 +483,7 @@ pub fn writeEhFrameHdr(elf_file: *Elf, writer: *std.Io.Writer) !void {
         u32,
         @as(u32, @bitCast(@as(
             i32,
-            @truncate(@as(i64, @intCast(eh_frame_shdr.sh_addr)) - @as(i64, @intCast(eh_frame_hdr_shdr.sh_addr)) - 4),
+            @truncate(@as(i64, @intCast(eh_frame_shdr.addr)) - @as(i64, @intCast(eh_frame_hdr_shdr.addr)) - 4),
         ))),
         .little,
     );
@@ -501,7 +501,7 @@ pub fn writeEhFrameHdr(elf_file: *Elf, writer: *std.Io.Writer) !void {
         }
     };
     // The number of entries was already computed by `calcEhFrameHdrSize`.
-    const num_fdes: u32 = @intCast(@divExact(eh_frame_hdr_shdr.sh_size - 12, 8));
+    const num_fdes: u32 = @intCast(@divExact(eh_frame_hdr_shdr.size - 12, 8));
     try writer.writeInt(u32, num_fdes, endian);
 
     var entries: std.ArrayList(Entry) = try .initCapacity(gpa, num_fdes);
@@ -516,9 +516,9 @@ pub fn writeEhFrameHdr(elf_file: *Elf, writer: *std.Io.Writer) !void {
             const ref = object.resolveSymbol(rel.info.sym, elf_file);
             const sym = elf_file.symbol(ref).?;
             const fde_addr_abs: i64 = @intCast(fde.address(elf_file));
-            const fde_addr_rel: i64 = fde_addr_abs - @as(i64, @intCast(eh_frame_hdr_shdr.sh_addr));
+            const fde_addr_rel: i64 = fde_addr_abs - @as(i64, @intCast(eh_frame_hdr_shdr.addr));
             const first_pc_abs: i64 = @as(i64, @intCast(sym.address(.{}, elf_file))) + rel.addend;
-            const first_pc_rel: i64 = first_pc_abs - @as(i64, @intCast(eh_frame_hdr_shdr.sh_addr));
+            const first_pc_rel: i64 = first_pc_abs - @as(i64, @intCast(eh_frame_hdr_shdr.addr));
             entries.appendAssumeCapacity(.{
                 .first_pc_rel = @truncate(first_pc_rel),
                 .fde_addr_rel = @truncate(fde_addr_rel),

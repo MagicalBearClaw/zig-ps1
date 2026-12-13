@@ -47,11 +47,11 @@ fn collectRoots(gpa: Allocator, roots: *std.ArrayList(*Atom), elf_file: *Elf) !v
                 const shdr = atom.inputShdr(ef);
                 const name = atom.name(ef);
                 const is_gc_root = blk: {
-                    if (shdr.sh_flags & elf.SHF_GNU_RETAIN != 0) break :blk true;
-                    if (shdr.sh_type == @backingInt(elf.SHT.NOTE)) break :blk true;
-                    if (shdr.sh_type == @backingInt(elf.SHT.PREINIT_ARRAY)) break :blk true;
-                    if (shdr.sh_type == @backingInt(elf.SHT.INIT_ARRAY)) break :blk true;
-                    if (shdr.sh_type == @backingInt(elf.SHT.FINI_ARRAY)) break :blk true;
+                    if (@backingInt(shdr.flags) & elf.SHF_GNU_RETAIN != 0) break :blk true;
+                    if (shdr.type == .NOTE) break :blk true;
+                    if (shdr.type == .PREINIT_ARRAY) break :blk true;
+                    if (shdr.type == .INIT_ARRAY) break :blk true;
+                    if (shdr.type == .FINI_ARRAY) break :blk true;
                     if (mem.startsWith(u8, name, ".ctors")) break :blk true;
                     if (mem.startsWith(u8, name, ".dtors")) break :blk true;
                     if (mem.startsWith(u8, name, ".init")) break :blk true;
@@ -60,7 +60,7 @@ fn collectRoots(gpa: Allocator, roots: *std.ArrayList(*Atom), elf_file: *Elf) !v
                     break :blk false;
                 };
                 if (is_gc_root and markAtom(atom)) try rs.append(allocator, atom);
-                if (shdr.sh_flags & elf.SHF_ALLOC == 0) atom.visited = true;
+                if (!shdr.flags.shf.ALLOC) atom.visited = true;
             }
 
             // Mark every atom referenced by CIE as alive.

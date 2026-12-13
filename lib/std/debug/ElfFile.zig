@@ -220,16 +220,16 @@ pub fn load(
             break :dwarf dwarf;
         },
         .eh_frame = if (result.sections.get(.eh_frame)) |s| .{
-            .vaddr = s.header.sh_addr,
+            .vaddr = s.header.addr,
             .bytes = s.bytes,
         } else null,
         .debug_frame = if (result.sections.get(.debug_frame)) |s| .{
-            .vaddr = s.header.sh_addr,
+            .vaddr = s.header.addr,
             .bytes = s.bytes,
         } else null,
         .strtab = if (result.sections.get(.strtab)) |s| s.bytes else null,
         .symtab = if (result.sections.get(.symtab)) |s| .{
-            .entry_size = s.header.sh_entsize,
+            .entry_size = s.header.entsize,
             .bytes = s.bytes,
         } else null,
         .symbol_search_table = null,
@@ -337,7 +337,7 @@ fn buildSymbolSearchTable(gpa: Allocator, endian: Endian, comptime Sym: type, sy
 
 /// Only used locally, during `load`.
 const Section = struct {
-    header: elf.Elf64_Shdr,
+    header: elf.Elf64.Shdr,
     bytes: []const u8,
     const Id = enum {
         // DWARF sections: see `Dwarf.Section.Id`.
@@ -487,22 +487,22 @@ fn loadInner(
     );
     fr.seek = std.math.cast(usize, shstrtab_shdr_off) orelse return error.Overflow;
     const shstrtab: []const u8 = if (header.is_64) shstrtab: {
-        const shdr = fr.takeStruct(elf.Elf64_Shdr, endian) catch return error.TruncatedElfFile;
-        if (shdr.sh_offset + shdr.sh_size > mapped_file.memory.len) return error.TruncatedElfFile;
-        break :shstrtab mapped_file.memory[@intCast(shdr.sh_offset)..][0..@intCast(shdr.sh_size)];
+        const shdr = fr.takeStruct(elf.Elf64.Shdr, endian) catch return error.TruncatedElfFile;
+        if (shdr.offset + shdr.size > mapped_file.memory.len) return error.TruncatedElfFile;
+        break :shstrtab mapped_file.memory[@intCast(shdr.offset)..][0..@intCast(shdr.size)];
     } else shstrtab: {
-        const shdr = fr.takeStruct(elf.Elf32_Shdr, endian) catch return error.TruncatedElfFile;
-        if (shdr.sh_offset + shdr.sh_size > mapped_file.memory.len) return error.TruncatedElfFile;
-        break :shstrtab mapped_file.memory[@intCast(shdr.sh_offset)..][0..@intCast(shdr.sh_size)];
+        const shdr = fr.takeStruct(elf.Elf32.Shdr, endian) catch return error.TruncatedElfFile;
+        if (shdr.offset + shdr.size > mapped_file.memory.len) return error.TruncatedElfFile;
+        break :shstrtab mapped_file.memory[@intCast(shdr.offset)..][0..@intCast(shdr.size)];
     };
 
     var sections: Section.Array = .initFill(null);
 
     var it = header.iterateSectionHeadersBuffer(mapped_file.memory);
     while (it.next() catch return error.TruncatedElfFile) |shdr| {
-        if (shdr.sh_type == @backingInt(elf.SHT.NULL) or shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
-        if (shdr.sh_name > shstrtab.len) return error.TruncatedElfFile;
-        const name = std.mem.sliceTo(shstrtab[@intCast(shdr.sh_name)..], 0);
+        if (shdr.type == .NULL or shdr.type == .NOBITS) continue;
+        if (shdr.name > shstrtab.len) return error.TruncatedElfFile;
+        const name = std.mem.sliceTo(shstrtab[@intCast(shdr.name)..], 0);
 
         const section_id: Section.Id = inline for (
             @typeInfo(Section.Id).@"enum".field_names,
@@ -515,10 +515,10 @@ fn loadInner(
 
         if (sections.get(section_id) != null) continue;
 
-        if (shdr.sh_offset + shdr.sh_size > mapped_file.memory.len) return error.TruncatedElfFile;
-        const raw_section_bytes = mapped_file.memory[@intCast(shdr.sh_offset)..][0..@intCast(shdr.sh_size)];
+        if (shdr.offset + shdr.size > mapped_file.memory.len) return error.TruncatedElfFile;
+        const raw_section_bytes = mapped_file.memory[@intCast(shdr.offset)..][0..@intCast(shdr.size)];
         const section_bytes: []const u8 = bytes: {
-            if ((shdr.sh_flags & elf.SHF_COMPRESSED) == 0) break :bytes raw_section_bytes;
+            if (!shdr.flags.shf.COMPRESSED) break :bytes raw_section_bytes;
 
             var section_reader: Io.Reader = .fixed(raw_section_bytes);
             const ch_type: elf.COMPRESS, const ch_size: u64 = if (header.is_64) ch: {

@@ -557,11 +557,11 @@ fn parseElf(parse: Parse, comptime is_64: bool, comptime endian: std.builtin.End
     const s = S.endianSwap;
 
     // Obtain list of sections.
-    const Shdr = if (is_64) elf.Elf64_Shdr else elf.Elf32_Shdr;
+    const Shdr = if (is_64) elf.Elf64.Shdr else elf.Elf32.Shdr;
     const shdrs = mem.bytesAsSlice(Shdr, elf_bytes[header.shoff..])[0..header.shnum];
 
     // Obtain the section header string table.
-    const shstrtab_offset = s(shdrs[header.shstrndx].sh_offset);
+    const shstrtab_offset = s(shdrs[header.shstrndx].offset);
     log.debug("shstrtab is at offset {d}", .{shstrtab_offset});
     const shstrtab = elf_bytes[shstrtab_offset..];
 
@@ -571,7 +571,7 @@ fn parseElf(parse: Parse, comptime is_64: bool, comptime endian: std.builtin.End
     // Find the offset of the dynamic symbol table.
     var dynsym_index: u16 = 0;
     for (shdrs, 0..) |shdr, i| {
-        const sh_name = try arena.dupe(u8, mem.sliceTo(shstrtab[s(shdr.sh_name)..], 0));
+        const sh_name = try arena.dupe(u8, mem.sliceTo(shstrtab[s(shdr.name)..], 0));
         log.debug("found section: {s}", .{sh_name});
         if (mem.eql(u8, sh_name, ".dynsym")) {
             dynsym_index = @as(u16, @intCast(i));
@@ -584,11 +584,11 @@ fn parseElf(parse: Parse, comptime is_64: bool, comptime endian: std.builtin.End
     log.debug("found .dynsym section at index {d}", .{dynsym_index});
 
     // Read the dynamic symbols into a list.
-    const dyn_syms_off = s(shdrs[dynsym_index].sh_offset);
-    const dyn_syms_size = s(shdrs[dynsym_index].sh_size);
+    const dyn_syms_off = s(shdrs[dynsym_index].offset);
+    const dyn_syms_size = s(shdrs[dynsym_index].size);
     const dyn_syms = mem.bytesAsSlice(Sym, elf_bytes[dyn_syms_off..][0..dyn_syms_size]);
 
-    const dynstr_offset = s(shdrs[s(shdrs[dynsym_index].sh_link)].sh_offset);
+    const dynstr_offset = s(shdrs[s(shdrs[dynsym_index].link)].offset);
     const dynstr = elf_bytes[dynstr_offset..];
 
     // Sort the list by address, ascending.
@@ -652,7 +652,7 @@ fn parseElf(parse: Parse, comptime is_64: bool, comptime endian: std.builtin.End
         const gop = try parse.sym_table.getOrPut(arena, name);
         if (gop.found_existing) {
             if (gop.value_ptr.section != section_index_map[this_section]) {
-                const sh_name = mem.sliceTo(shstrtab[s(shdrs[this_section].sh_name)..], 0);
+                const sh_name = mem.sliceTo(shstrtab[s(shdrs[this_section].name)..], 0);
                 fatal("symbol '{s}' in arch {s} is in section {s} but in arch {s} is in section {s}", .{
                     name,
                     @tagName(parse.arch),

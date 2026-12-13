@@ -48,7 +48,7 @@ pub const Header = struct {
     soname_index: ?u32,
     verdefnum: ?u32,
 
-    sections: []const elf.Elf64_Shdr,
+    sections: []const elf.Elf64.Shdr,
     dynsym_sect_index: ?u32,
     versym_sect_index: ?u32,
     verdef_sect_index: ?u32,
@@ -73,7 +73,7 @@ pub const Parsed = struct {
     stat: Stat,
     strtab: []const u8,
     soname_index: ?u32,
-    sections: []const elf.Elf64_Shdr,
+    sections: []const elf.Elf64.Shdr,
 
     /// Nonlocal symbols only.
     symtab: []const elf.Elf64_Sym,
@@ -134,7 +134,7 @@ pub fn parseHeader(
     const shoff = std.math.cast(usize, ehdr.shoff) orelse return error.Overflow;
     const shnum = std.math.cast(u32, ehdr.shnum) orelse return error.Overflow;
 
-    const sections = try gpa.alloc(elf.Elf64_Shdr, shnum);
+    const sections = try gpa.alloc(elf.Elf64.Shdr, shnum);
     errdefer gpa.free(sections);
     {
         const buf = mem.sliceAsBytes(sections);
@@ -148,22 +148,22 @@ pub fn parseHeader(
     var verdef_sect_index: ?u32 = null;
     for (sections, 0..) |shdr, i_usize| {
         const i: u32 = @intCast(i_usize);
-        switch (shdr.sh_type) {
-            @backingInt(elf.SHT.DYNSYM) => dynsym_sect_index = i,
-            @backingInt(elf.SHT.DYNAMIC) => dynamic_sect_index = i,
-            @backingInt(elf.SHT.GNU_VERSYM) => versym_sect_index = i,
-            @backingInt(elf.SHT.GNU_VERDEF) => verdef_sect_index = i,
+        switch (shdr.type) {
+            .DYNSYM => dynsym_sect_index = i,
+            .DYNAMIC => dynamic_sect_index = i,
+            .GNU_VERSYM => versym_sect_index = i,
+            .GNU_VERDEF => verdef_sect_index = i,
             else => continue,
         }
     }
 
     const dynamic_table: []elf.Elf64.Dyn = if (dynamic_sect_index) |index| dt: {
         const shdr = sections[index];
-        const n = std.math.cast(usize, shdr.sh_size / @sizeOf(elf.Elf64.Dyn)) orelse return error.Overflow;
+        const n = std.math.cast(usize, shdr.size / @sizeOf(elf.Elf64.Dyn)) orelse return error.Overflow;
         const dynamic_table = try gpa.alloc(elf.Elf64.Dyn, n);
         errdefer gpa.free(dynamic_table);
         const buf = mem.sliceAsBytes(dynamic_table);
-        const amt = try file.readPositionalAll(io, buf, shdr.sh_offset);
+        const amt = try file.readPositionalAll(io, buf, shdr.offset);
         if (amt != buf.len) return error.UnexpectedEndOfFile;
         break :dt dynamic_table;
     } else &.{};
@@ -174,11 +174,11 @@ pub fn parseHeader(
 
     if (dynsym_sect_index) |index| {
         const dynsym_shdr = sections[index];
-        if (dynsym_shdr.sh_link >= sections.len) return error.BadStringTableIndex;
-        const strtab_shdr = sections[dynsym_shdr.sh_link];
-        const n = std.math.cast(usize, strtab_shdr.sh_size) orelse return error.Overflow;
+        if (dynsym_shdr.link >= sections.len) return error.BadStringTableIndex;
+        const strtab_shdr = sections[dynsym_shdr.link];
+        const n = std.math.cast(usize, strtab_shdr.size) orelse return error.Overflow;
         const buf = try strtab.addManyAsSlice(gpa, n);
-        const amt = try file.readPositionalAll(io, buf, strtab_shdr.sh_offset);
+        const amt = try file.readPositionalAll(io, buf, strtab_shdr.offset);
         if (amt != buf.len) return error.UnexpectedEndOfFile;
     }
 
@@ -217,11 +217,11 @@ pub fn parse(
 ) !Parsed {
     const symtab = if (header.dynsym_sect_index) |index| st: {
         const shdr = header.sections[index];
-        const n = std.math.cast(usize, shdr.sh_size / @sizeOf(elf.Elf64_Sym)) orelse return error.Overflow;
+        const n = std.math.cast(usize, shdr.size / @sizeOf(elf.Elf64_Sym)) orelse return error.Overflow;
         const symtab = try gpa.alloc(elf.Elf64_Sym, n);
         errdefer gpa.free(symtab);
         const buf = mem.sliceAsBytes(symtab);
-        const amt = try file.readPositionalAll(io, buf, shdr.sh_offset);
+        const amt = try file.readPositionalAll(io, buf, shdr.offset);
         if (amt != buf.len) return error.UnexpectedEndOfFile;
         break :st symtab;
     } else &.{};
@@ -232,7 +232,7 @@ pub fn parse(
 
     if (header.verdef_sect_index) |shndx| {
         const shdr = header.sections[shndx];
-        const verdefs = try Elf.preadAllAlloc(gpa, io, file, shdr.sh_offset, shdr.sh_size);
+        const verdefs = try Elf.preadAllAlloc(gpa, io, file, shdr.offset, shdr.size);
         defer gpa.free(verdefs);
 
         var offset: u32 = 0;
@@ -253,12 +253,12 @@ pub fn parse(
 
     const versyms = if (header.versym_sect_index) |versym_sect_index| vs: {
         const shdr = header.sections[versym_sect_index];
-        if (shdr.sh_size != symtab.len * @sizeOf(elf.Versym)) return error.BadVerSymSectionSize;
+        if (shdr.size != symtab.len * @sizeOf(elf.Versym)) return error.BadVerSymSectionSize;
 
         const versyms = try gpa.alloc(elf.Versym, symtab.len);
         errdefer gpa.free(versyms);
         const buf = mem.sliceAsBytes(versyms);
-        const amt = try file.readPositionalAll(io, buf, shdr.sh_offset);
+        const amt = try file.readPositionalAll(io, buf, shdr.offset);
         if (amt != buf.len) return error.UnexpectedEndOfFile;
         break :vs versyms;
     } else &.{};

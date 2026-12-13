@@ -115,67 +115,67 @@ pub const DynamicSection = struct {
 
         // INIT
         if (elf_file.sectionByName(".init")) |shndx| {
-            const addr = shdrs[shndx].sh_addr;
+            const addr = shdrs[shndx].addr;
             try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .INIT }, .val = addr }), .little);
         }
 
         // FINI
         if (elf_file.sectionByName(".fini")) |shndx| {
-            const addr = shdrs[shndx].sh_addr;
+            const addr = shdrs[shndx].addr;
             try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .FINI }, .val = addr }), .little);
         }
 
         // PREINIT_ARRAY
         if (elf_file.sectionByName(".preinit_array")) |shndx| {
             const shdr = shdrs[shndx];
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .PREINIT_ARRAY }, .val = shdr.sh_addr }), .little);
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .PREINIT_ARRAYSZ }, .val = shdr.sh_size }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .PREINIT_ARRAY }, .val = shdr.addr }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .PREINIT_ARRAYSZ }, .val = shdr.size }), .little);
         }
 
         // INIT_ARRAY
         if (elf_file.sectionByName(".init_array")) |shndx| {
             const shdr = shdrs[shndx];
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .INIT_ARRAY }, .val = shdr.sh_addr }), .little);
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .INIT_ARRAYSZ }, .val = shdr.sh_size }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .INIT_ARRAY }, .val = shdr.addr }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .INIT_ARRAYSZ }, .val = shdr.size }), .little);
         }
 
         // FINI_ARRAY
         if (elf_file.sectionByName(".fini_array")) |shndx| {
             const shdr = shdrs[shndx];
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .FINI_ARRAY }, .val = shdr.sh_addr }), .little);
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .FINI_ARRAYSZ }, .val = shdr.sh_size }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .FINI_ARRAY }, .val = shdr.addr }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .FINI_ARRAYSZ }, .val = shdr.size }), .little);
         }
 
         // RELA
         if (elf_file.section_indexes.rela_dyn) |shndx| {
             const shdr = shdrs[shndx];
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .RELA }, .val = shdr.sh_addr }), .little);
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .RELASZ }, .val = shdr.sh_size }), .little);
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .RELAENT }, .val = shdr.sh_entsize }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .RELA }, .val = shdr.addr }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .RELASZ }, .val = shdr.size }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .RELAENT }, .val = shdr.entsize }), .little);
         }
 
         // JMPREL
         if (elf_file.section_indexes.rela_plt) |shndx| {
             const shdr = shdrs[shndx];
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .JMPREL }, .val = shdr.sh_addr }), .little);
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .PLTRELSZ }, .val = shdr.sh_size }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .JMPREL }, .val = shdr.addr }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .PLTRELSZ }, .val = shdr.size }), .little);
             try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .PLTREL }, .val = @backingInt(elf.DT.RELA) }), .little);
         }
 
         // PLTGOT
         if (elf_file.section_indexes.got_plt) |shndx| {
-            const addr = shdrs[shndx].sh_addr;
+            const addr = shdrs[shndx].addr;
             try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .PLTGOT }, .val = addr }), .little);
         }
 
         {
             assert(elf_file.section_indexes.hash != null);
-            const addr = shdrs[elf_file.section_indexes.hash.?].sh_addr;
+            const addr = shdrs[elf_file.section_indexes.hash.?].addr;
             try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .HASH }, .val = addr }), .little);
         }
 
         if (elf_file.section_indexes.gnu_hash) |shndx| {
-            const addr = shdrs[shndx].sh_addr;
+            const addr = shdrs[shndx].addr;
             try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .GNU_HASH }, .val = addr }), .little);
         }
 
@@ -188,27 +188,27 @@ pub const DynamicSection = struct {
         {
             assert(elf_file.section_indexes.dynsymtab != null);
             const shdr = shdrs[elf_file.section_indexes.dynsymtab.?];
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .SYMTAB }, .val = shdr.sh_addr }), .little);
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .SYMENT }, .val = shdr.sh_entsize }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .SYMTAB }, .val = shdr.addr }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .SYMENT }, .val = shdr.entsize }), .little);
         }
 
         // STRTAB + STRSZ
         {
             assert(elf_file.section_indexes.dynstrtab != null);
             const shdr = shdrs[elf_file.section_indexes.dynstrtab.?];
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .STRTAB }, .val = shdr.sh_addr }), .little);
-            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .STRSZ }, .val = shdr.sh_size }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .STRTAB }, .val = shdr.addr }), .little);
+            try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .STRSZ }, .val = shdr.size }), .little);
         }
 
         // VERSYM
         if (elf_file.section_indexes.versym) |shndx| {
-            const addr = shdrs[shndx].sh_addr;
+            const addr = shdrs[shndx].addr;
             try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .VERSYM }, .val = addr }), .little);
         }
 
         // VERNEED + VERNEEDNUM
         if (elf_file.section_indexes.verneed) |shndx| {
-            const addr = shdrs[shndx].sh_addr;
+            const addr = shdrs[shndx].addr;
             try writer.writeStruct(@as(elf.Elf64.Dyn, .{ .tag = .{ .dt = .VERNEED }, .val = addr }), .little);
             try writer.writeStruct(@as(elf.Elf64.Dyn, .{
                 .tag = .{ .dt = .VERNEEDNUM },
@@ -270,7 +270,7 @@ pub const GotSection = struct {
         pub fn address(entry: Entry, elf_file: *Elf) i64 {
             const ptr_bytes = elf_file.archPtrWidthBytes();
             const shdr = &elf_file.sections.items(.shdr)[elf_file.section_indexes.got.?];
-            return @as(i64, @intCast(shdr.sh_addr)) + entry.cell_index * ptr_bytes;
+            return @as(i64, @intCast(shdr.addr)) + entry.cell_index * ptr_bytes;
         }
     };
 
@@ -774,8 +774,8 @@ pub const PltSection = struct {
         fn write(plt: PltSection, elf_file: *Elf, writer: *std.Io.Writer) !void {
             dev.checkAny(&.{ .llvm_backend, .x86_64_backend });
             const shdrs = elf_file.sections.items(.shdr);
-            const plt_addr = shdrs[elf_file.section_indexes.plt.?].sh_addr;
-            const got_plt_addr = shdrs[elf_file.section_indexes.got_plt.?].sh_addr;
+            const plt_addr = shdrs[elf_file.section_indexes.plt.?].addr;
+            const got_plt_addr = shdrs[elf_file.section_indexes.got_plt.?].addr;
             var preamble = [_]u8{
                 0xf3, 0x0f, 0x1e, 0xfa, // endbr64
                 0x41, 0x53, // push r11
@@ -811,8 +811,8 @@ pub const PltSection = struct {
             dev.checkAny(&.{ .llvm_backend, .aarch64_backend });
             {
                 const shdrs = elf_file.sections.items(.shdr);
-                const plt_addr: i64 = @intCast(shdrs[elf_file.section_indexes.plt.?].sh_addr);
-                const got_plt_addr: i64 = @intCast(shdrs[elf_file.section_indexes.got_plt.?].sh_addr);
+                const plt_addr: i64 = @intCast(shdrs[elf_file.section_indexes.plt.?].addr);
+                const got_plt_addr: i64 = @intCast(shdrs[elf_file.section_indexes.got_plt.?].addr);
                 // TODO: relax if possible
                 // .got.plt[2]
                 const pages = try util.calcNumberOfPages(plt_addr + 4, got_plt_addr + 16);
@@ -875,7 +875,7 @@ pub const GotPltSection = struct {
         try writer.writeInt(u64, 0x0, .little);
         try writer.writeInt(u64, 0x0, .little);
         if (elf_file.section_indexes.plt) |shndx| {
-            const plt_addr = elf_file.sections.items(.shdr)[shndx].sh_addr;
+            const plt_addr = elf_file.sections.items(.shdr)[shndx].addr;
             for (0..elf_file.plt.symbols.items.len) |_| {
                 // [N]: .plt
                 try writer.writeInt(u64, plt_addr, .little);
@@ -1035,9 +1035,9 @@ pub const CopyRelSection = struct {
             const symbol = elf_file.symbol(ref).?;
             const shared_object = symbol.file(elf_file).?.shared_object;
             const alignment = try symbol.dsoAlignment(elf_file);
-            symbol.value = @intCast(mem.alignForward(u64, shdr.sh_size, alignment));
-            shdr.sh_addralign = @max(shdr.sh_addralign, alignment);
-            shdr.sh_size = @as(u64, @intCast(symbol.value)) + symbol.elfSym(elf_file).st_size;
+            symbol.value = @intCast(mem.alignForward(u64, shdr.size, alignment));
+            shdr.addralign = @max(shdr.addralign, alignment);
+            shdr.size = @as(u64, @intCast(symbol.value)) + symbol.elfSym(elf_file).st_size;
 
             const aliases = shared_object.symbolAliases(ref.index, elf_file);
             for (aliases) |alias| {
@@ -1471,7 +1471,7 @@ pub const GroupSection = struct {
         const cg = cgs.group(elf_file);
         const object = cg.file(elf_file).object;
         const shdr = object.shdrs.items[cg.shndx];
-        return &object.symbols.items[shdr.sh_info];
+        return &object.symbols.items[shdr.info];
     }
 
     pub fn size(cgs: GroupSection, elf_file: *Elf) usize {
@@ -1487,13 +1487,13 @@ pub const GroupSection = struct {
         try writer.writeInt(u32, if (cg.is_comdat) elf.GRP_COMDAT else 0, .little);
         for (members) |shndx| {
             const shdr = object.shdrs.items[shndx];
-            switch (shdr.sh_type) {
-                @backingInt(elf.SHT.RELA) => {
-                    const atom_index = object.atoms_indexes.items[shdr.sh_info];
+            switch (shdr.type) {
+                .RELA => {
+                    const atom_index = object.atoms_indexes.items[shdr.info];
                     const atom = object.atom(atom_index).?;
                     const rela_shndx = for (elf_file.sections.items(.shdr), 0..) |rela_shdr, rela_shndx| {
-                        if (rela_shdr.sh_type == @backingInt(elf.SHT.RELA) and
-                            atom.output_section_index == rela_shdr.sh_info)
+                        if (rela_shdr.type == .RELA and
+                            atom.output_section_index == rela_shdr.info)
                             break rela_shndx;
                     } else unreachable;
                     try writer.writeInt(u32, @intCast(rela_shndx), .little);

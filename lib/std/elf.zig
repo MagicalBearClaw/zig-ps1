@@ -1411,11 +1411,11 @@ pub const SectionHeaderIterator = struct {
     file_reader: *Io.File.Reader,
     index: usize = 0,
 
-    pub fn next(it: *SectionHeaderIterator) !?Elf64_Shdr {
+    pub fn next(it: *SectionHeaderIterator) !?Elf64.Shdr {
         if (it.index >= it.shnum) return null;
         defer it.index += 1;
 
-        const size: u64 = if (it.is_64) @sizeOf(Elf64_Shdr) else @sizeOf(Elf32_Shdr);
+        const size: u64 = if (it.is_64) @sizeOf(Elf64.Shdr) else @sizeOf(Elf32.Shdr);
         const offset = it.shoff + size * it.index;
         try it.file_reader.seekTo(offset);
 
@@ -1432,11 +1432,11 @@ pub const SectionHeaderBufferIterator = struct {
     buf: []const u8,
     index: usize = 0,
 
-    pub fn next(it: *SectionHeaderBufferIterator) !?Elf64_Shdr {
+    pub fn next(it: *SectionHeaderBufferIterator) !?Elf64.Shdr {
         if (it.index >= it.shnum) return null;
         defer it.index += 1;
 
-        const size: u64 = if (it.is_64) @sizeOf(Elf64_Shdr) else @sizeOf(Elf32_Shdr);
+        const size: u64 = if (it.is_64) @sizeOf(Elf64.Shdr) else @sizeOf(Elf32.Shdr);
         const offset = it.shoff + size * it.index;
         if (offset > it.buf.len) return error.EndOfStream;
         var reader = Io.Reader.fixed(it.buf[@intCast(offset)..]);
@@ -1445,24 +1445,24 @@ pub const SectionHeaderBufferIterator = struct {
     }
 };
 
-pub fn takeSectionHeader(reader: *Io.Reader, is_64: bool, endian: Endian) !Elf64_Shdr {
+pub fn takeSectionHeader(reader: *Io.Reader, is_64: bool, endian: Endian) !Elf64.Shdr {
     if (is_64) {
-        const shdr = try reader.takeStruct(Elf64_Shdr, endian);
+        const shdr = try reader.takeStruct(Elf64.Shdr, endian);
         return shdr;
     }
 
-    const shdr = try reader.takeStruct(Elf32_Shdr, endian);
+    const shdr = try reader.takeStruct(Elf32.Shdr, endian);
     return .{
-        .sh_name = shdr.sh_name,
-        .sh_type = shdr.sh_type,
-        .sh_flags = shdr.sh_flags,
-        .sh_addr = shdr.sh_addr,
-        .sh_offset = shdr.sh_offset,
-        .sh_size = shdr.sh_size,
-        .sh_link = shdr.sh_link,
-        .sh_info = shdr.sh_info,
-        .sh_addralign = shdr.sh_addralign,
-        .sh_entsize = shdr.sh_entsize,
+        .name = shdr.name,
+        .type = shdr.type,
+        .flags = .{ .shf = shdr.flags.shf },
+        .addr = shdr.addr,
+        .offset = shdr.offset,
+        .size = shdr.size,
+        .link = shdr.link,
+        .info = shdr.info,
+        .addralign = shdr.addralign,
+        .entsize = shdr.entsize,
     };
 }
 

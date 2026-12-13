@@ -33,7 +33,7 @@ file_handle: File.HandleIndex,
 index: File.Index,
 
 header: ?elf.Elf64.Ehdr = null,
-shdrs: std.ArrayList(elf.Elf64_Shdr) = .empty,
+shdrs: std.ArrayList(elf.Elf64.Shdr) = .empty,
 
 symtab: std.ArrayList(elf.Elf64_Sym) = .empty,
 strtab: std.ArrayList(u8) = .empty,
@@ -112,7 +112,7 @@ pub fn parse(
     for (self.shdrs.items, 0..) |shdr, i| {
         const atom_ptr = self.atom(self.atoms_indexes.items[i]) orelse continue;
         if (!atom_ptr.alive) continue;
-        if ((target.cpu.arch == .x86_64 and shdr.sh_type == @backingInt(elf.SHT.X86_64_UNWIND)) or
+        if ((target.cpu.arch == .x86_64 and shdr.type == elf.SHT.X86_64_UNWIND) or
             mem.eql(u8, self.getString(atom_ptr.name_offset), ".eh_frame"))
         {
             try self.parseEhFrame(gpa, io, handle, @intCast(i), target);
@@ -151,19 +151,19 @@ pub fn parseCommon(
 
     const shoff = math.cast(usize, self.header.?.shoff) orelse return error.Overflow;
     const shnum = math.cast(usize, self.header.?.shnum) orelse return error.Overflow;
-    const shsize = shnum * @sizeOf(elf.Elf64_Shdr);
+    const shsize = shnum * @sizeOf(elf.Elf64.Shdr);
     if (file_size < offset + shoff or file_size < offset + shoff + shsize) {
         return diags.failParse(path, "corrupt header: section header table extends past the end of file", .{});
     }
 
     const shdrs_buffer = try Elf.preadAllAlloc(gpa, io, handle, offset + shoff, shsize);
     defer gpa.free(shdrs_buffer);
-    const shdrs = @as([*]align(1) const elf.Elf64_Shdr, @ptrCast(shdrs_buffer.ptr))[0..shnum];
+    const shdrs = @as([*]align(1) const elf.Elf64.Shdr, @ptrCast(shdrs_buffer.ptr))[0..shnum];
     try self.shdrs.appendUnalignedSlice(gpa, shdrs);
 
     for (self.shdrs.items) |shdr| {
-        if (shdr.sh_type != @backingInt(elf.SHT.NOBITS)) {
-            if (file_size < offset + shdr.sh_offset or file_size < offset + shdr.sh_offset + shdr.sh_size) {
+        if (shdr.type != .NOBITS) {
+            if (file_size < offset + shdr.offset or file_size < offset + shdr.offset + shdr.size) {
                 return diags.failParse(path, "corrupt section: extends past the end of file", .{});
             }
         }
@@ -172,20 +172,20 @@ pub fn parseCommon(
     const shstrtab = try self.preadShdrContentsAlloc(gpa, io, handle, self.header.?.shstrndx);
     defer gpa.free(shstrtab);
     for (self.shdrs.items) |shdr| {
-        if (shdr.sh_name >= shstrtab.len) {
+        if (shdr.name >= shstrtab.len) {
             return diags.failParse(path, "corrupt section name offset", .{});
         }
     }
     try self.strtab.appendSlice(gpa, shstrtab);
 
-    const symtab_index = for (self.shdrs.items, 0..) |shdr, i| switch (shdr.sh_type) {
-        @backingInt(elf.SHT.SYMTAB) => break @as(u32, @intCast(i)),
+    const symtab_index = for (self.shdrs.items, 0..) |shdr, i| switch (shdr.type) {
+        .SYMTAB => break @as(u32, @intCast(i)),
         else => {},
     } else null;
 
     if (symtab_index) |index| {
         const shdr = self.shdrs.items[index];
-        self.first_global = shdr.sh_info;
+        self.first_global = shdr.info;
 
         const raw_symtab = try self.preadShdrContentsAlloc(gpa, io, handle, index);
         defer gpa.free(raw_symtab);
@@ -195,7 +195,7 @@ pub fn parseCommon(
         const symtab = @as([*]align(1) const elf.Elf64_Sym, @ptrCast(raw_symtab.ptr))[0..nsyms];
 
         const strtab_bias = @as(u32, @intCast(self.strtab.items.len));
-        const strtab = try self.preadShdrContentsAlloc(gpa, io, handle, shdr.sh_link);
+        const strtab = try self.preadShdrContentsAlloc(gpa, io, handle, shdr.link);
         defer gpa.free(strtab);
         try self.strtab.appendSlice(gpa, strtab);
 
@@ -204,7 +204,7 @@ pub fn parseCommon(
             const out_sym = self.symtab.addOneAssumeCapacity();
             out_sym.* = sym;
             out_sym.st_name = if (sym.st_name == 0 and sym.st_type() == elf.STT_SECTION)
-                shdrs[sym.st_shndx].sh_name
+                shdrs[sym.st_shndx].name
             else
                 sym.st_name + strtab_bias;
         }
@@ -306,22 +306,22 @@ fn initAtoms(
     @memset(self.atoms_indexes.items, 0);
 
     for (shdrs, 0..) |shdr, i| {
-        if (shdr.sh_flags & elf.SHF_EXCLUDE != 0 and
-            shdr.sh_flags & elf.SHF_ALLOC == 0 and
-            shdr.sh_type != @backingInt(elf.SHT.LLVM_ADDRSIG)) continue;
+        if ((@backingInt(shdr.flags) & elf.SHF_EXCLUDE != 0) and
+            !shdr.flags.shf.ALLOC and
+            shdr.type != elf.SHT.LLVM_ADDRSIG) continue;
 
-        switch (shdr.sh_type) {
-            @backingInt(elf.SHT.GROUP) => {
-                if (shdr.sh_info >= self.symtab.items.len) {
+        switch (shdr.type) {
+            .GROUP => {
+                if (shdr.info >= self.symtab.items.len) {
                     // TODO convert into an error
                     log.debug("{f}: invalid symbol index in sh_info", .{self.fmtPath()});
                     continue;
                 }
-                const group_info_sym = self.symtab.items[shdr.sh_info];
+                const group_info_sym = self.symtab.items[shdr.info];
                 const group_signature = blk: {
                     if (group_info_sym.st_name == 0 and group_info_sym.st_type() == elf.STT_SECTION) {
                         const sym_shdr = shdrs[group_info_sym.st_shndx];
-                        break :blk sym_shdr.sh_name;
+                        break :blk sym_shdr.name;
                     }
                     break :blk group_info_sym.st_name;
                 };
@@ -355,26 +355,26 @@ fn initAtoms(
                 }
             },
 
-            @backingInt(elf.SHT.SYMTAB_SHNDX) => @panic("TODO SHT.SYMTAB_SHNDX"),
+            .SYMTAB_SHNDX => @panic("TODO SHT.SYMTAB_SHNDX"),
 
-            @backingInt(elf.SHT.NULL),
-            @backingInt(elf.SHT.REL),
-            @backingInt(elf.SHT.RELA),
-            @backingInt(elf.SHT.SYMTAB),
-            @backingInt(elf.SHT.STRTAB),
+            .NULL,
+            .REL,
+            .RELA,
+            .SYMTAB,
+            .STRTAB,
             => {},
 
             else => {
                 const shndx: u32 = @intCast(i);
                 if (self.skipShdr(shndx, debug_fmt_strip)) continue;
-                const size, const alignment = if (shdr.sh_flags & elf.SHF_COMPRESSED != 0) blk: {
+                const size, const alignment = if (shdr.flags.shf.COMPRESSED) blk: {
                     const data = try self.preadShdrContentsAlloc(gpa, io, handle, shndx);
                     defer gpa.free(data);
                     const chdr = @as(*align(1) const elf.Elf64.Chdr, @ptrCast(data.ptr)).*;
                     break :blk .{ chdr.size, Alignment.fromNonzeroByteUnits(chdr.addralign) };
-                } else .{ shdr.sh_size, Alignment.fromNonzeroByteUnits(shdr.sh_addralign) };
+                } else .{ shdr.size, Alignment.fromNonzeroByteUnits(shdr.addralign) };
                 const atom_index = self.addAtomAssumeCapacity(.{
-                    .name = shdr.sh_name,
+                    .name = shdr.name,
                     .shndx = shndx,
                     .size = size,
                     .alignment = alignment,
@@ -385,9 +385,9 @@ fn initAtoms(
     }
 
     // Parse relocs sections if any.
-    for (shdrs, 0..) |shdr, i| switch (shdr.sh_type) {
-        @backingInt(elf.SHT.REL), @backingInt(elf.SHT.RELA) => {
-            const atom_index = self.atoms_indexes.items[shdr.sh_info];
+    for (shdrs, 0..) |shdr, i| switch (shdr.type) {
+        .REL, .RELA => {
+            const atom_index = self.atoms_indexes.items[shdr.info];
             if (self.atom(atom_index)) |atom_ptr| {
                 const relocs = try self.preadRelocsAlloc(gpa, io, handle, @intCast(i));
                 defer gpa.free(relocs);
@@ -407,12 +407,12 @@ fn initAtoms(
 
 fn skipShdr(self: *Object, index: u32, debug_fmt_strip: bool) bool {
     const shdr = self.shdrs.items[index];
-    const name = self.getString(shdr.sh_name);
+    const name = self.getString(shdr.name);
     const ignore = blk: {
         if (mem.startsWith(u8, name, ".note")) break :blk true;
         if (mem.startsWith(u8, name, ".llvm_addrsig")) break :blk true;
         if (mem.startsWith(u8, name, ".riscv.attributes")) break :blk true; // TODO: riscv attributes
-        if (debug_fmt_strip and shdr.sh_flags & elf.SHF_ALLOC == 0 and
+        if (debug_fmt_strip and !shdr.flags.shf.ALLOC and
             mem.startsWith(u8, name, ".debug")) break :blk true;
         break :blk false;
     };
@@ -456,8 +456,8 @@ fn parseEhFrame(
     shndx: u32,
     target: *const std.Target,
 ) !void {
-    const relocs_shndx = for (self.shdrs.items, 0..) |shdr, i| switch (shdr.sh_type) {
-        @backingInt(elf.SHT.RELA) => if (shdr.sh_info == shndx) break @as(u32, @intCast(i)),
+    const relocs_shndx = for (self.shdrs.items, 0..) |shdr, i| switch (shdr.type) {
+        .RELA => if (shdr.info == shndx) break @as(u32, @intCast(i)),
         else => {},
     } else null;
 
@@ -603,8 +603,8 @@ pub fn scanRelocs(self: *Object, elf_file: *Elf, undefs: anytype) !void {
         const atom_ptr = self.atom(atom_index) orelse continue;
         if (!atom_ptr.alive) continue;
         const shdr = atom_ptr.inputShdr(elf_file);
-        if (shdr.sh_flags & elf.SHF_ALLOC == 0) continue;
-        if (shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
+        if (!shdr.flags.shf.ALLOC) continue;
+        if (shdr.type == .NOBITS) continue;
         if (atom_ptr.scanRelocsRequiresCode(elf_file)) {
             // TODO ideally, we don't have to decompress at this stage (should already be done)
             // and we just fetch the code slice.
@@ -730,7 +730,7 @@ pub fn markEhFrameAtomsDead(self: *Object, elf_file: *Elf) void {
     const cpu_arch = elf_file.getTarget().cpu.arch;
     for (self.atoms_indexes.items) |atom_index| {
         const atom_ptr = self.atom(atom_index) orelse continue;
-        const is_eh_frame = (cpu_arch == .x86_64 and atom_ptr.inputShdr(elf_file).sh_type == @backingInt(elf.SHT.X86_64_UNWIND)) or
+        const is_eh_frame = (cpu_arch == .x86_64 and atom_ptr.inputShdr(elf_file).type == elf.SHT.X86_64_UNWIND) or
             mem.eql(u8, atom_ptr.name(elf_file), ".eh_frame");
         if (atom_ptr.alive and is_eh_frame) atom_ptr.alive = false;
     }
@@ -798,7 +798,7 @@ pub fn initInputMergeSections(self: *Object, elf_file: *Elf) !void {
     @memset(self.input_merge_sections_indexes.items, 0);
 
     for (self.shdrs.items, 0..) |shdr, shndx| {
-        if (shdr.sh_flags & elf.SHF_MERGE == 0) continue;
+        if (!shdr.flags.shf.MERGE) continue;
 
         const atom_index = self.atoms_indexes.items[shndx];
         const atom_ptr = self.atom(atom_index) orelse continue;
@@ -813,8 +813,8 @@ pub fn initInputMergeSections(self: *Object, elf_file: *Elf) !void {
         const data = try self.codeDecompressAlloc(elf_file, atom_index);
         defer gpa.free(data);
 
-        if (shdr.sh_flags & elf.SHF_STRINGS != 0) {
-            const sh_entsize: u32 = switch (shdr.sh_entsize) {
+        if (shdr.flags.shf.STRINGS) {
+            const sh_entsize: u32 = switch (shdr.entsize) {
                 // According to mold's source code, GHC emits MS sections with sh_entsize = 0.
                 // This actually can also happen for output created with `-r` mode.
                 0 => 1,
@@ -845,9 +845,9 @@ pub fn initInputMergeSections(self: *Object, elf_file: *Elf) !void {
                 start = end;
             }
         } else {
-            const sh_entsize: u32 = @intCast(shdr.sh_entsize);
+            const sh_entsize: u32 = @intCast(shdr.entsize);
             if (sh_entsize == 0) continue; // Malformed, don't split but don't error out
-            if (shdr.sh_size % sh_entsize != 0) {
+            if (shdr.size % sh_entsize != 0) {
                 var err = try diags.addErrorWithNotes(1);
                 try err.addMsg("size not a multiple of sh_entsize", .{});
                 err.addNote("in {f}:{s}", .{ self.fmtPath(), atom_ptr.name(elf_file) });
@@ -873,8 +873,8 @@ pub fn initOutputMergeSections(self: *Object, elf_file: *Elf) !void {
         const shdr = atom_ptr.inputShdr(elf_file);
         imsec.merge_section_index = try elf_file.getOrCreateMergeSection(
             atom_ptr.name(elf_file),
-            shdr.sh_flags,
-            shdr.sh_type,
+            @backingInt(shdr.flags),
+            @backingInt(shdr.type),
         );
     }
 }
@@ -910,8 +910,8 @@ pub fn resolveMergeSubsections(self: *Object, elf_file: *Elf) error{
                 msub.string_index = res.key.pos;
                 msub.alignment = atom_ptr.alignment;
                 msub.size = res.key.len;
-                msub.entsize = math.cast(u32, isec.sh_entsize) orelse return error.Overflow;
-                msub.alive = !elf_file.base.gc_sections or isec.sh_flags & elf.SHF_ALLOC == 0;
+                msub.entsize = math.cast(u32, isec.entsize) orelse return error.Overflow;
+                msub.alive = !elf_file.base.gc_sections or !isec.flags.shf.ALLOC;
                 res.sub.* = msub_index;
             }
             imsec_msub.* = res.sub.*;
@@ -996,22 +996,22 @@ pub fn convertCommonSymbols(self: *Object, elf_file: *Elf) !void {
         const name_offset = @as(u32, @intCast(self.strtab.items.len));
         try self.strtab.print(gpa, "{s}\x00", .{name});
 
-        var sh_flags: u32 = elf.SHF_ALLOC | elf.SHF_WRITE;
-        if (is_tls) sh_flags |= elf.SHF_TLS;
+        var sh_flags: elf.SHF = .{ .ALLOC = true, .WRITE = true };
+        if (is_tls) sh_flags = @fromBackingInt(@backingInt(sh_flags) | @backingInt(elf.SHF{ .TLS = true }));
         const shndx = @as(u32, @intCast(self.shdrs.items.len));
         const shdr = try self.shdrs.addOne(gpa);
         const sh_size = math.cast(usize, esym.st_size) orelse return error.Overflow;
         shdr.* = .{
-            .sh_name = name_offset,
-            .sh_type = @backingInt(elf.SHT.NOBITS),
-            .sh_flags = sh_flags,
-            .sh_addr = 0,
-            .sh_offset = 0,
-            .sh_size = sh_size,
-            .sh_link = 0,
-            .sh_info = 0,
-            .sh_addralign = esym.st_value,
-            .sh_entsize = 0,
+            .name = name_offset,
+            .type = .NOBITS,
+            .flags = .{ .shf = sh_flags },
+            .addr = 0,
+            .offset = 0,
+            .size = sh_size,
+            .link = 0,
+            .info = 0,
+            .addralign = esym.st_value,
+            .entsize = 0,
         };
 
         const atom_index = try self.addAtom(gpa, .{
@@ -1066,9 +1066,9 @@ pub fn initOutputSections(self: *Object, elf_file: *Elf) !void {
         if (!atom_ptr.alive) continue;
         const shdr = atom_ptr.inputShdr(elf_file);
         const osec = try elf_file.initOutputSection(.{
-            .name = self.getString(shdr.sh_name),
-            .flags = shdr.sh_flags,
-            .type = shdr.sh_type,
+            .name = self.getString(shdr.name),
+            .flags = @backingInt(shdr.flags),
+            .type = @backingInt(shdr.type),
         });
         const atom_list = &elf_file.sections.items(.atom_list_2)[osec];
         atom_list.output_section_index = osec;
@@ -1084,15 +1084,15 @@ pub fn initRelaSections(self: *Object, elf_file: *Elf) !void {
         const shndx = atom_ptr.relocsShndx() orelse continue;
         const shdr = self.shdrs.items[shndx];
         const out_shndx = try elf_file.initOutputSection(.{
-            .name = self.getString(shdr.sh_name),
-            .flags = shdr.sh_flags,
-            .type = shdr.sh_type,
+            .name = self.getString(shdr.name),
+            .flags = @backingInt(shdr.flags),
+            .type = @backingInt(shdr.type),
         });
         const out_shdr = &elf_file.sections.items(.shdr)[out_shndx];
-        out_shdr.sh_type = @backingInt(elf.SHT.RELA);
-        out_shdr.sh_addralign = @alignOf(elf.Elf64.Rela);
-        out_shdr.sh_entsize = @sizeOf(elf.Elf64.Rela);
-        out_shdr.sh_flags |= elf.SHF_INFO_LINK;
+        out_shdr.type = .RELA;
+        out_shdr.addralign = @alignOf(elf.Elf64.Rela);
+        out_shdr.entsize = @sizeOf(elf.Elf64.Rela);
+        out_shdr.flags = @fromBackingInt(@backingInt(out_shdr.flags) | @backingInt(elf.SHF{ .INFO_LINK = true }));
     }
 }
 
@@ -1105,15 +1105,15 @@ pub fn addAtomsToRelaSections(self: *Object, elf_file: *Elf) !void {
             const shndx = atom_ptr.relocsShndx() orelse continue;
             const shdr = self.shdrs.items[shndx];
             break :blk elf_file.initOutputSection(.{
-                .name = self.getString(shdr.sh_name),
-                .flags = shdr.sh_flags,
-                .type = shdr.sh_type,
+                .name = self.getString(shdr.name),
+                .flags = @backingInt(shdr.flags),
+                .type = @backingInt(shdr.type),
             }) catch unreachable;
         };
         const slice = elf_file.sections.slice();
         const shdr = &slice.items(.shdr)[shndx];
-        shdr.sh_info = atom_ptr.output_section_index;
-        shdr.sh_link = elf_file.section_indexes.symtab.?;
+        shdr.info = atom_ptr.output_section_index;
+        shdr.link = elf_file.section_indexes.symtab.?;
         const gpa = elf_file.base.comp.gpa;
         const atom_list = &elf_file.sections.items(.atom_list)[shndx];
         try atom_list.append(gpa, .{ .index = atom_index, .file = self.index });
@@ -1240,9 +1240,9 @@ pub fn codeDecompressAlloc(self: *Object, elf_file: *Elf, atom_index: Atom.Index
     const shdr = atom_ptr.inputShdr(elf_file);
     const handle = elf_file.fileHandle(self.file_handle);
     const data = try self.preadShdrContentsAlloc(gpa, io, handle, atom_ptr.input_section_index);
-    defer if (shdr.sh_flags & elf.SHF_COMPRESSED != 0) gpa.free(data);
+    defer if (shdr.flags.shf.COMPRESSED) gpa.free(data);
 
-    if (shdr.sh_flags & elf.SHF_COMPRESSED != 0) {
+    if (shdr.flags.shf.COMPRESSED) {
         const chdr = @as(*align(1) const elf.Elf64.Chdr, @ptrCast(data.ptr)).*;
         var compressed_reader: Io.Reader = .fixed(data[@sizeOf(elf.Elf64.Chdr)..]);
         const size = std.math.cast(usize, chdr.size) orelse return error.Overflow;
@@ -1362,8 +1362,8 @@ fn preadShdrContentsAlloc(self: Object, gpa: Allocator, io: Io, handle: Io.File,
     assert(index < self.shdrs.items.len);
     const offset = if (self.archive) |ar| ar.offset else 0;
     const shdr = self.shdrs.items[index];
-    const sh_offset = math.cast(u64, shdr.sh_offset) orelse return error.Overflow;
-    const sh_size = math.cast(u64, shdr.sh_size) orelse return error.Overflow;
+    const sh_offset = math.cast(u64, shdr.offset) orelse return error.Overflow;
+    const sh_size = math.cast(u64, shdr.size) orelse return error.Overflow;
     return Elf.preadAllAlloc(gpa, io, handle, offset + sh_offset, sh_size);
 }
 

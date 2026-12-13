@@ -48,12 +48,12 @@ pub fn name(self: Atom, elf_file: *Elf) [:0]const u8 {
 
 pub fn address(self: Atom, elf_file: *Elf) i64 {
     const shdr = elf_file.sections.items(.shdr)[self.output_section_index];
-    return @as(i64, @intCast(shdr.sh_addr)) + self.value;
+    return @as(i64, @intCast(shdr.addr)) + self.value;
 }
 
 pub fn offset(self: Atom, elf_file: *Elf) u64 {
     const shdr = elf_file.sections.items(.shdr)[self.output_section_index];
-    return shdr.sh_offset + @as(u64, @intCast(self.value));
+    return shdr.offset + @as(u64, @intCast(self.value));
 }
 
 pub fn ref(self: Atom) Elf.Ref {
@@ -89,7 +89,7 @@ pub fn thunk(self: Atom, elf_file: *Elf) *Thunk {
     return elf_file.thunk(extras.thunk);
 }
 
-pub fn inputShdr(self: Atom, elf_file: *Elf) elf.Elf64_Shdr {
+pub fn inputShdr(self: Atom, elf_file: *Elf) elf.Elf64.Shdr {
     return switch (self.file(elf_file).?) {
         .object => |x| x.shdrs.items[self.input_section_index],
         .zig_object => |x| x.inputShdr(self.atom_index, elf_file),
@@ -367,7 +367,7 @@ fn scanReloc(
     action: RelocAction,
     elf_file: *Elf,
 ) RelocError!void {
-    const is_writeable = self.inputShdr(elf_file).sh_flags & elf.SHF_WRITE != 0;
+    const is_writeable = self.inputShdr(elf_file).flags.shf.WRITE;
     const num_dynrelocs = switch (self.file(elf_file).?) {
         .linker_defined => unreachable,
         .shared_object => unreachable,
@@ -705,7 +705,7 @@ fn resolveDynAbsReloc(
     const P: u64 = @intCast(self.address(elf_file) + @as(i64, @intCast(rel.offset)));
     const A = rel.addend;
     const S = target.address(.{}, elf_file);
-    const is_writeable = self.inputShdr(elf_file).sh_flags & elf.SHF_WRITE != 0;
+    const is_writeable = self.inputShdr(elf_file).flags.shf.WRITE;
 
     const num_dynrelocs = switch (self.file(elf_file).?) {
         .linker_defined => unreachable,

@@ -14,7 +14,7 @@ pub fn size(thunk: Thunk, elf_file: *Elf) usize {
 
 pub fn address(thunk: Thunk, elf_file: *Elf) i64 {
     const shdr = elf_file.sections.items(.shdr)[thunk.output_section_index];
-    return @as(i64, @intCast(shdr.sh_addr)) + thunk.value;
+    return @as(i64, @intCast(shdr.addr)) + thunk.value;
 }
 
 pub fn targetAddress(thunk: Thunk, ref: Elf.Ref, elf_file: *Elf) i64 {
