@@ -244,6 +244,9 @@ skip_analysis_this_update: bool,
 analysis_in_progress: std.array_hash_map.Auto(AnalUnit, ?*const DependencyReason),
 /// The ErrorMsg memory is owned by the `AnalUnit`, using Module's general purpose allocator.
 failed_analysis: std.array_hash_map.Auto(AnalUnit, *ErrorMsg),
+/// Tracks all sites that `@deprecated` is encountered. Module configuration and reference
+/// information is used to determine what set of compilation errors are emitted.
+deprecated_uses: std.array_hash_map.Auto(AnalUnit, LazySrcLoc),
 /// This `AnalUnit` failed semantic analysis because it required analysis of another `AnalUnit` which itself failed.
 transitive_failed_analysis: std.array_hash_map.Auto(
     AnalUnit,
@@ -2938,6 +2941,7 @@ pub fn reset(zcu: *Zcu, arena: Allocator) Allocator.Error!void {
     for (zcu.failed_analysis.values()) |msg| msg.destroy(gpa);
     zcu.failed_analysis.clearRetainingCapacity();
     zcu.transitive_failed_analysis.clearRetainingCapacity();
+    zcu.deprecated_uses.clearRetainingCapacity();
     zcu.dependency_loops.clearRetainingCapacity();
     zcu.dependency_loop_nodes.clearRetainingCapacity();
     for (zcu.failed_codegen.values()) |msg| msg.destroy(gpa);
@@ -3073,6 +3077,7 @@ pub fn deinit(zcu: *Zcu) void {
         for (zcu.failed_analysis.values()) |msg| msg.destroy(gpa);
         zcu.failed_analysis.deinit(gpa);
         zcu.transitive_failed_analysis.deinit(gpa);
+        zcu.deprecated_uses.deinit(gpa);
         zcu.dependency_loops.deinit(gpa);
         zcu.dependency_loop_nodes.deinit(gpa);
         for (zcu.failed_codegen.values()) |msg| msg.destroy(gpa);
@@ -3959,6 +3964,9 @@ pub fn resetUnit(zcu: *Zcu, unit: AnalUnit) void {
         _ = zcu.transitive_failed_analysis.swapRemove(unit);
     }
 
+    // Deprecated uses
+    _ = zcu.deprecated_uses.swapRemove(unit);
+
     // Compile logs
     if (zcu.compile_logs.fetchSwapRemove(unit)) |kv| {
         var opt_line_idx = kv.value.first_line.toOptional();
@@ -4441,7 +4449,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
             const referencer = types.values()[type_idx];
             type_idx += 1;
 
-            refs_log.debug("handle type '{f}'", .{Type.fromInterned(ty).containerTypeName(ip).fqn.fmt(ip)});
+            refs_log.debug("handle type {qf}", .{Type.fromInterned(ty).containerTypeName(ip).fqn.fmt(ip)});
 
             // Queue any decls within this type which would be automatically analyzed.
             // Keep in sync with analysis queueing logic in `Zcu.PerThread.ScanDeclIter.scanDecl`.
@@ -4451,7 +4459,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                 const unit: AnalUnit = .wrap(.{ .@"comptime" = cu });
                 const gop = try units.getOrPut(gpa, unit);
                 if (!gop.found_existing) {
-                    refs_log.debug("type '{f}': ref comptime %{}", .{
+                    refs_log.debug("type {qf}: ref comptime %{}", .{
                         Type.fromInterned(ty).containerTypeName(ip).fqn.fmt(ip),
                         @backingInt(ip.getComptimeUnit(cu).zir_index.resolve(ip) orelse continue),
                     });
@@ -4485,7 +4493,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                     {
                         const gop = try units.getOrPut(gpa, .wrap(.{ .nav_val = nav_id }));
                         if (!gop.found_existing) {
-                            refs_log.debug("type '{f}': ref test %{}", .{
+                            refs_log.debug("type {qf}: ref test %{}", .{
                                 Type.fromInterned(ty).containerTypeName(ip).fqn.fmt(ip),
                                 @backingInt(inst_info.inst),
                             });
@@ -4508,7 +4516,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                     const unit: AnalUnit = .wrap(.{ .nav_val = nav });
                     const gop = try units.getOrPut(gpa, unit);
                     if (!gop.found_existing) {
-                        refs_log.debug("type '{f}': ref named %{}", .{
+                        refs_log.debug("type {qf}: ref named %{}", .{
                             Type.fromInterned(ty).containerTypeName(ip).fqn.fmt(ip),
                             @backingInt(inst_info.inst),
                         });
@@ -4525,7 +4533,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                     const unit: AnalUnit = .wrap(.{ .nav_val = nav });
                     const gop = try units.getOrPut(gpa, unit);
                     if (!gop.found_existing) {
-                        refs_log.debug("type '{f}': ref named %{}", .{
+                        refs_log.debug("type {qf}: ref named %{}", .{
                             Type.fromInterned(ty).containerTypeName(ip).fqn.fmt(ip),
                             @backingInt(inst_info.inst),
                         });
@@ -4558,7 +4566,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                 gop.value_ptr.* = units.values()[unit_idx - 1]; // same reference location
             }
 
-            refs_log.debug("handle unit '{f}'", .{zcu.fmtAnalUnit(unit)});
+            refs_log.debug("handle unit {qf}", .{zcu.fmtAnalUnit(unit)});
 
             if (zcu.reference_table.get(unit)) |first_ref_idx| {
                 assert(first_ref_idx != std.math.maxInt(u32));
@@ -4567,7 +4575,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                     const ref = zcu.all_references.items[ref_idx];
                     const gop = try units.getOrPut(gpa, ref.referenced);
                     if (!gop.found_existing) {
-                        refs_log.debug("unit '{f}': ref unit '{f}'", .{
+                        refs_log.debug("unit {qf}: ref unit {qf}", .{
                             zcu.fmtAnalUnit(unit),
                             zcu.fmtAnalUnit(ref.referenced),
                         });
@@ -4587,7 +4595,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                     const ref = zcu.all_type_references.items[ref_idx];
                     const gop = try types.getOrPut(gpa, ref.referenced);
                     if (!gop.found_existing) {
-                        refs_log.debug("unit '{f}': ref type '{f}'", .{
+                        refs_log.debug("unit {qf}: ref type {qf}", .{
                             zcu.fmtAnalUnit(unit),
                             Type.fromInterned(ref.referenced).containerTypeName(ip).fqn.fmt(ip),
                         });
@@ -5292,7 +5300,7 @@ pub fn addErrorMsg(
 }
 
 pub fn addDependencyLoopErrors(zcu: *Zcu, eb: *ErrorBundle.Wip) Allocator.Error!void {
-    const gpa = zcu.comp.gpa;
+    const gpa = zcu.gpa;
 
     const all_references = try zcu.resolveReferences();
 
@@ -5983,4 +5991,11 @@ pub fn activate(zcu: *Zcu, tid: PerThread.Id) Active {
 }
 pub fn acquire(zcu: *Zcu) Active {
     return zcu.activate(.acquire(zcu.comp.io));
+}
+
+pub fn populateDeprecatedUseFromSema(zcu: *Zcu, sema: *Sema) Allocator.Error!void {
+    if (sema.deprecated_use.offset != .unneeded) {
+        try zcu.deprecated_uses.put(zcu.gpa, sema.owner, sema.deprecated_use);
+    }
+    sema.deprecated_use = undefined; // Called only once before `Sema.deinit`.
 }

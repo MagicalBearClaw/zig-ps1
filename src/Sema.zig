@@ -142,6 +142,11 @@ quota_request: u32 = 0,
 /// This state is on `Sema` so that `cold` hints can be propagated up through blocks with less special handling.
 branch_hint: ?std.lang.BranchHint = null,
 
+/// Tracks the first location `@deprecated` is encountered. `LazySrcLoc.unneeded` indicates it was
+/// not encountered. When `Sema` is deconstructed, the data is intended to be transferred into
+/// `Zcu.deprecated_uses`.
+deprecated_use: LazySrcLoc = .unneeded,
+
 const RuntimeIndex = enum(u32) {
     zero = 0,
     comptime_field_ptr = std.math.maxInt(u32),
@@ -4255,11 +4260,14 @@ fn zirTryOperandTy(sema: *Sema, block: *Block, inst: Zir.Inst.Index, is_ref: boo
 
 fn zirDeprecated(sema: *Sema, block: *Block, extended: Zir.Inst.Extended.InstData) CompileError!void {
     // Whether it trips the check is determined by the module configuration of the source location
-    // of the next entry in the reference trace.
+    // of the next entry in the reference trace. This does not prevent further semantic analysis,
+    // nor does it stop machine code generation. The only thing it does is register that a
+    // particular declaration tripped the deprecated builtin at a particular source location. Later
+    // when attaching compilation errors to the report, they will be filtered based on module
+    // settings and the reference trace.
     const src_node: std.zig.Ast.Node.Offset = @fromBackingInt(@bitCast(extended.operand));
-    const src = block.nodeOffset(src_node);
-    return sema.fail(block, src, "reached deprecated code", .{});
-    // TODO add note: module foo configured with -fno-allow-deprecated
+    if (sema.deprecated_use.offset == .unneeded)
+        sema.deprecated_use = block.nodeOffset(src_node);
 }
 
 fn zirValidateCType(sema: *Sema, block: *Block, extended: Zir.Inst.Extended.InstData) CompileError!void {

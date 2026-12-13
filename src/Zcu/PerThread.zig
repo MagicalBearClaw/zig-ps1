@@ -1204,7 +1204,11 @@ fn analyzeMemoizedState(
     };
     defer sema.deinit();
 
-    return sema.analyzeMemoizedState(stage);
+    const any_changed = try sema.analyzeMemoizedState(stage);
+
+    try zcu.populateDeprecatedUseFromSema(&sema);
+
+    return any_changed;
 }
 
 /// Ensures that the state of the given `ComptimeUnit` is fully up-to-date, performing re-analysis
@@ -1361,9 +1365,9 @@ fn analyzeComptimeUnit(pt: Zcu.PerThread, cu_id: InternPool.ComptimeUnit.Id) Zcu
     const result_ref = try sema.resolveInlineBody(&block, value_body, inst_resolved.inst);
     assert(result_ref == .void_value); // AstGen should always uphold this
 
-    // Nothing else to do -- for a comptime decl, all we care about are the side effects.
-    // Just make sure to `flushExports`.
+    // For a comptime decl, all we care about are the side effects.
     try sema.flushExports();
+    try zcu.populateDeprecatedUseFromSema(&sema);
 }
 
 /// Ensures that the layout of the given `struct`, `union`, or `enum` type is fully up-to-date,
@@ -1481,6 +1485,8 @@ pub fn ensureTypeLayoutUpToDate(
         .success = !new_failed,
     } });
 
+    try zcu.populateDeprecatedUseFromSema(&sema);
+
     if (new_failed) return error.AnalysisFail;
 }
 
@@ -1577,6 +1583,7 @@ pub fn ensureStructDefaultsUpToDate(
     sema.flushExports() catch |err| switch (err) {
         error.OutOfMemory => |e| return e,
     };
+    try zcu.populateDeprecatedUseFromSema(&sema);
 
     // We don't need to `markDependeeOutdated`/`markPoDependeeUpToDate` here, because we already
     // marked the struct defaults as outdated at the top of this function.
@@ -1869,6 +1876,8 @@ fn analyzeNavVal(
         .@"extern" => .{ false, nav_ty.zigTypeTag(zcu) == .@"fn" and zir_decl.linkage == .@"extern" },
         else => .{ true, false },
     };
+
+    try zcu.populateDeprecatedUseFromSema(&sema);
 
     if (is_owned_fn) {
         // linksection etc are legal, except some targets do not support function alignment
@@ -2164,6 +2173,8 @@ fn analyzeNavType(
     // In the case where the type is specified, this function is also responsible for resolving
     // the pointer modifiers, i.e. alignment, linksection, addrspace.
     const modifiers = try sema.resolveNavPtrModifiers(&block, zir_decl, inst_resolved.inst, resolved_ty);
+
+    try zcu.populateDeprecatedUseFromSema(&sema);
 
     const is_const = switch (zir_decl.kind) {
         .@"comptime" => unreachable,
@@ -3548,6 +3559,7 @@ fn analyzeFuncBodyInner(
     }
 
     try sema.flushExports();
+    try zcu.populateDeprecatedUseFromSema(&sema);
 
     defer {
         sema.air_instructions = .empty;
