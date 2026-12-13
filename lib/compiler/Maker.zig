@@ -1567,7 +1567,7 @@ fn configure(graph: *Graph, options: ConfigureOptions) ConfigureError!ScannedCon
                 // Lower module dependencies to CLI argv.
                 build_configurer_argv.shrinkRetainingCapacity(argv_deps_index);
                 for (deps_mod.deps.values()) |dep| {
-                    try build_configurer_argv.ensureUnusedCapacity(gpa, 2 * dep.deps.count() + 1);
+                    try build_configurer_argv.ensureUnusedCapacity(gpa, 2 * dep.deps.count() + 2);
                     for (dep.deps.keys(), dep.deps.values()) |name, sub| {
                         build_configurer_argv.appendAssumeCapacity("--dep");
                         if (mem.eql(u8, name, sub.name)) {
@@ -1578,6 +1578,7 @@ fn configure(graph: *Graph, options: ConfigureOptions) ConfigureError!ScannedCon
                             }));
                         }
                     }
+                    build_configurer_argv.appendAssumeCapacity("-fallow-deprecated");
                     build_configurer_argv.appendAssumeCapacity(try arena.print("-M{s}={s}/{s}", .{
                         dep.name, dep.root_path, std.zig.build_zig_basename,
                     }));
