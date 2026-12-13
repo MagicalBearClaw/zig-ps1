@@ -21,6 +21,7 @@ const BigIntConst = std.math.big.int.Const;
 const BigIntMutable = std.math.big.int.Mutable;
 const Target = std.Target;
 const Ast = std.zig.Ast;
+const ErrorBundle = std.zig.ErrorBundle;
 
 const Compilation = @import("Compilation.zig");
 const Cache = std.Build.Cache;
@@ -1204,8 +1205,8 @@ pub const File = struct {
     pub fn errorBundleWholeFileSrc(
         file: *File,
         zcu: *const Zcu,
-        eb: *std.zig.ErrorBundle.Wip,
-    ) Allocator.Error!std.zig.ErrorBundle.SourceLocationIndex {
+        eb: *ErrorBundle.Wip,
+    ) Allocator.Error!ErrorBundle.SourceLocationIndex {
         return eb.addSourceLocation(.{
             .src_path = try eb.printString("{f}", .{file.path.fmt(zcu.comp)}),
             .span_start = 0,
@@ -1221,8 +1222,8 @@ pub const File = struct {
         file: *File,
         tok: Ast.TokenIndex,
         zcu: *const Zcu,
-        eb: *std.zig.ErrorBundle.Wip,
-    ) Allocator.Error!std.zig.ErrorBundle.SourceLocationIndex {
+        eb: *ErrorBundle.Wip,
+    ) Allocator.Error!ErrorBundle.SourceLocationIndex {
         const tree = &file.tree.?;
         const start = tree.tokenStart(tok);
         const end = start + tree.tokenSlice(tok).len;
@@ -5015,7 +5016,7 @@ pub fn codegenFailTypeMsg(zcu: *Zcu, ty_index: InternPool.Index, msg: *ErrorMsg)
 /// Asserts that `zcu.multi_module_err != null`.
 pub fn addFileInMultipleModulesError(
     zcu: *Zcu,
-    eb: *std.zig.ErrorBundle.Wip,
+    eb: *ErrorBundle.Wip,
 ) Allocator.Error!void {
     const gpa = zcu.gpa;
 
@@ -5035,7 +5036,7 @@ pub fn addFileInMultipleModulesError(
         info.modules[1].fully_qualified_name,
     });
 
-    var notes: std.ArrayList(std.zig.ErrorBundle.MessageIndex) = .empty;
+    var notes: std.ArrayList(ErrorBundle.MessageIndex) = .empty;
     defer notes.deinit(gpa);
 
     try notes.append(gpa, try eb.addErrorMessage(.{
@@ -5052,14 +5053,14 @@ pub fn addFileInMultipleModulesError(
         .notes_len = @intCast(notes.items.len),
     });
     const notes_start = try eb.reserveNotes(@intCast(notes.items.len));
-    const notes_slice: []std.zig.ErrorBundle.MessageIndex = @ptrCast(eb.extra.items[notes_start..]);
+    const notes_slice: []ErrorBundle.MessageIndex = @ptrCast(eb.extra.items[notes_start..]);
     @memcpy(notes_slice, notes.items);
 }
 
 fn explainWhyFileIsInModule(
     zcu: *Zcu,
-    eb: *std.zig.ErrorBundle.Wip,
-    notes_out: *std.ArrayList(std.zig.ErrorBundle.MessageIndex),
+    eb: *ErrorBundle.Wip,
+    notes_out: *std.ArrayList(ErrorBundle.MessageIndex),
     file: File.Index,
     in_module: *Module,
     ref: File.Reference,
@@ -5101,7 +5102,7 @@ fn explainWhyFileIsInModule(
         const importer_file = zcu.fileByIndex(import.importer);
         // `errorBundleTokenSrc` expects the tree to be loaded
         _ = importer_file.getTree(zcu) catch |err| {
-            try Compilation.unableToLoadZcuFile(zcu, eb, importer_file, err);
+            try unableToLoadFile(zcu, eb, importer_file, err);
             return; // stop the explanation early
         };
         const import_src = try importer_file.errorBundleTokenSrc(import.tok, zcu, eb);
@@ -5129,7 +5130,168 @@ fn explainWhyFileIsInModule(
     }
 }
 
-pub fn addDependencyLoopErrors(zcu: *Zcu, eb: *std.zig.ErrorBundle.Wip) Allocator.Error!void {
+/// Adds an error to `eb` that the contents of `file` could not be loaded due to `err`. This is
+/// useful if `File.getSource`/`File.getTree` fails while lowering compile errors.
+pub fn unableToLoadFile(
+    zcu: *const Zcu,
+    eb: *ErrorBundle.Wip,
+    file: *Zcu.File,
+    err: Zcu.File.GetSourceError,
+) Allocator.Error!void {
+    const msg = switch (err) {
+        error.OutOfMemory => |e| return e,
+        error.FileChanged => try eb.addString("file contents changed during update"),
+        else => |e| try eb.printString("unable to load: {t}", .{e}),
+    };
+    try eb.addRootErrorMessage(.{
+        .msg = msg,
+        .src_loc = try file.errorBundleWholeFileSrc(zcu, eb),
+    });
+}
+
+pub const ErrorNoteHashContext = struct {
+    eb: *const ErrorBundle.Wip,
+
+    pub fn hash(ctx: ErrorNoteHashContext, key: ErrorBundle.ErrorMessage) u32 {
+        var hasher = std.hash.Wyhash.init(0);
+        const eb = ctx.eb.tmpBundle();
+
+        hasher.update(eb.nullTerminatedString(key.msg));
+        if (key.src_loc != .none) {
+            const src = eb.getSourceLocation(key.src_loc);
+            hasher.update(eb.nullTerminatedString(src.src_path));
+            std.hash.autoHash(&hasher, src.line);
+            std.hash.autoHash(&hasher, src.column);
+            std.hash.autoHash(&hasher, src.span_main);
+        }
+
+        return @as(u32, @truncate(hasher.final()));
+    }
+
+    pub fn eql(
+        ctx: ErrorNoteHashContext,
+        a: ErrorBundle.ErrorMessage,
+        b: ErrorBundle.ErrorMessage,
+        b_index: usize,
+    ) bool {
+        _ = b_index;
+        const eb = ctx.eb.tmpBundle();
+        const msg_a = eb.nullTerminatedString(a.msg);
+        const msg_b = eb.nullTerminatedString(b.msg);
+        if (!mem.eql(u8, msg_a, msg_b)) return false;
+
+        if (a.src_loc == .none and b.src_loc == .none) return true;
+        if (a.src_loc == .none or b.src_loc == .none) return false;
+        const src_a = eb.getSourceLocation(a.src_loc);
+        const src_b = eb.getSourceLocation(b.src_loc);
+
+        const src_path_a = eb.nullTerminatedString(src_a.src_path);
+        const src_path_b = eb.nullTerminatedString(src_b.src_path);
+
+        return mem.eql(u8, src_path_a, src_path_b) and
+            src_a.line == src_b.line and
+            src_a.column == src_b.column and
+            src_a.span_main == src_b.span_main;
+    }
+};
+
+const default_reference_trace_len = 2;
+pub fn addErrorMsg(
+    zcu: *Zcu,
+    eb: *ErrorBundle.Wip,
+    err_msg: Zcu.ErrorMsg,
+    /// If `-freference-trace` is not specified, we only want to show the one reference trace.
+    /// So, this is whether we have already emitted an error with a reference trace.
+    already_added_error: bool,
+) Allocator.Error!void {
+    const gpa = eb.gpa;
+    const err_src_loc = err_msg.src_loc.upgrade(zcu);
+    const err_source = err_src_loc.file_scope.getSource(zcu) catch |err| {
+        return unableToLoadFile(zcu, eb, err_src_loc.file_scope, err);
+    };
+    const err_span = err_src_loc.span(zcu) catch |err| {
+        return unableToLoadFile(zcu, eb, err_src_loc.file_scope, err);
+    };
+    const err_loc = std.zig.findLineColumn(err_source, err_span.main);
+
+    var ref_traces: std.ArrayList(ErrorBundle.ReferenceTrace) = .empty;
+    defer ref_traces.deinit(gpa);
+
+    if (err_msg.reference_trace_root.unwrap()) |root| {
+        const frame_limit: u32 = zcu.comp.reference_trace orelse refs: {
+            if (already_added_error) break :refs 0;
+            break :refs default_reference_trace_len;
+        };
+        try zcu.populateReferenceTrace(root, frame_limit, eb, &ref_traces);
+    }
+
+    const src_loc = try eb.addSourceLocation(.{
+        .src_path = try eb.printString("{f}", .{err_src_loc.file_scope.path.fmt(zcu.comp)}),
+        .span_start = err_span.start,
+        .span_main = err_span.main,
+        .span_end = err_span.end,
+        .line = @intCast(err_loc.line),
+        .column = @intCast(err_loc.column),
+        .source_line = try eb.addString(err_loc.source_line),
+        .reference_trace_len = @intCast(ref_traces.items.len),
+    });
+
+    for (ref_traces.items) |rt| {
+        try eb.addReferenceTrace(rt);
+    }
+
+    // De-duplicate error notes. The main use case in mind for this is
+    // too many "note: called from here" notes when eval branch quota is reached.
+    var notes: std.array_hash_map.Custom(ErrorBundle.ErrorMessage, void, ErrorNoteHashContext, true) = .empty;
+    defer notes.deinit(gpa);
+
+    var last_note_loc: ?std.zig.Loc = null;
+    for (err_msg.notes) |module_note| {
+        const note_src_loc = module_note.src_loc.upgrade(zcu);
+        const source = note_src_loc.file_scope.getSource(zcu) catch |err| {
+            return unableToLoadFile(zcu, eb, note_src_loc.file_scope, err);
+        };
+        const span = note_src_loc.span(zcu) catch |err| {
+            return unableToLoadFile(zcu, eb, note_src_loc.file_scope, err);
+        };
+        const loc = std.zig.findLineColumn(source, span.main);
+
+        const omit_source_line = loc.eql(err_loc) or (last_note_loc != null and loc.eql(last_note_loc.?));
+        last_note_loc = loc;
+
+        const gop = try notes.getOrPutContext(gpa, .{
+            .msg = try eb.addString(module_note.msg),
+            .src_loc = try eb.addSourceLocation(.{
+                .src_path = try eb.printString("{f}", .{note_src_loc.file_scope.path.fmt(zcu.comp)}),
+                .span_start = span.start,
+                .span_main = span.main,
+                .span_end = span.end,
+                .line = @intCast(loc.line),
+                .column = @intCast(loc.column),
+                .source_line = if (omit_source_line) 0 else try eb.addString(loc.source_line),
+            }),
+        }, .{ .eb = eb });
+        if (gop.found_existing) {
+            gop.key_ptr.count += 1;
+        }
+    }
+
+    const notes_len: u32 = @intCast(notes.entries.len);
+
+    try eb.addRootErrorMessage(.{
+        .msg = try eb.addString(err_msg.msg),
+        .src_loc = src_loc,
+        .notes_len = notes_len,
+    });
+
+    const notes_start = try eb.reserveNotes(notes_len);
+
+    for (notes_start.., notes.keys()) |i, note| {
+        eb.extra.items[i] = @backingInt(eb.addErrorMessageAssumeCapacity(note));
+    }
+}
+
+pub fn addDependencyLoopErrors(zcu: *Zcu, eb: *ErrorBundle.Wip) Allocator.Error!void {
     const gpa = zcu.comp.gpa;
 
     const all_references = try zcu.resolveReferences();
@@ -5174,7 +5336,7 @@ pub fn addDependencyLoopErrors(zcu: *Zcu, eb: *std.zig.ErrorBundle.Wip) Allocato
         }
 
         // Collect a reference trace for the start of the loop.
-        var ref_trace: std.ArrayList(std.zig.ErrorBundle.ReferenceTrace) = .empty;
+        var ref_trace: std.ArrayList(ErrorBundle.ReferenceTrace) = .empty;
         defer ref_trace.deinit(gpa);
         const frame_limit = zcu.comp.reference_trace orelse 0;
         try zcu.populateReferenceTrace(units.items[start_index], frame_limit, eb, &ref_trace);
@@ -5191,7 +5353,7 @@ pub fn addDependencyLoopErrors(zcu: *Zcu, eb: *std.zig.ErrorBundle.Wip) Allocato
         }
 
         // Collect all notes first so we don't leave an incomplete root error message on `error.AlreadyReported`.
-        const note_buf = try gpa.alloc(std.zig.ErrorBundle.MessageIndex, units.items.len + 1);
+        const note_buf = try gpa.alloc(ErrorBundle.MessageIndex, units.items.len + 1);
         defer gpa.free(note_buf);
         note_buf[0] = addDependencyLoopErrorLine(zcu, eb, units.items[start_index], ref_trace.items) catch |err| switch (err) {
             error.AlreadyReported => return, // give up on the dep loop error
@@ -5220,16 +5382,16 @@ pub fn addDependencyLoopErrors(zcu: *Zcu, eb: *std.zig.ErrorBundle.Wip) Allocato
             .notes_len = @intCast(units.items.len + 1),
         });
         const notes_start = try eb.reserveNotes(@intCast(units.items.len + 1));
-        const notes: []std.zig.ErrorBundle.MessageIndex = @ptrCast(eb.extra.items[notes_start..]);
+        const notes: []ErrorBundle.MessageIndex = @ptrCast(eb.extra.items[notes_start..]);
         @memcpy(notes, note_buf);
     }
 }
 fn addDependencyLoopErrorLine(
     zcu: *Zcu,
-    eb: *std.zig.ErrorBundle.Wip,
+    eb: *ErrorBundle.Wip,
     source_unit: AnalUnit,
-    ref_trace: []const std.zig.ErrorBundle.ReferenceTrace,
-) (Allocator.Error || error{AlreadyReported})!std.zig.ErrorBundle.MessageIndex {
+    ref_trace: []const ErrorBundle.ReferenceTrace,
+) (Allocator.Error || error{AlreadyReported})!ErrorBundle.MessageIndex {
     const ip = &zcu.intern_pool;
     const comp = zcu.comp;
 
@@ -5240,7 +5402,7 @@ fn addDependencyLoopErrorLine(
 
     const dep_node = zcu.dependency_loop_nodes.get(source_unit).?;
 
-    const msg: std.zig.ErrorBundle.String = if (dep_node.unit == source_unit) switch (source_unit.unwrap()) {
+    const msg: ErrorBundle.String = if (dep_node.unit == source_unit) switch (source_unit.unwrap()) {
         .@"comptime" => unreachable, // cannot be involved in a dependency loop
         .nav_ty, .nav_val => try eb.printString("{f} depends on itself here", .{fmt_source}),
         .memoized_state => unreachable, // memoized_state definitely does not *directly* depend on itself
@@ -5281,11 +5443,11 @@ fn addDependencyLoopErrorLine(
 
     const src_loc = dep_node.reason.src.upgrade(zcu);
     const source = src_loc.file_scope.getSource(zcu) catch |err| {
-        try Compilation.unableToLoadZcuFile(zcu, eb, src_loc.file_scope, err);
+        try unableToLoadFile(zcu, eb, src_loc.file_scope, err);
         return error.AlreadyReported;
     };
     const span = src_loc.span(zcu) catch |err| {
-        try Compilation.unableToLoadZcuFile(zcu, eb, src_loc.file_scope, err);
+        try unableToLoadFile(zcu, eb, src_loc.file_scope, err);
         return error.AlreadyReported;
     };
     const loc = std.zig.findLineColumn(source, span.main);
@@ -5332,8 +5494,8 @@ pub fn populateReferenceTrace(
     zcu: *Zcu,
     root: AnalUnit,
     frame_limit: u32,
-    eb: *std.zig.ErrorBundle.Wip,
-    ref_trace: *std.ArrayList(std.zig.ErrorBundle.ReferenceTrace),
+    eb: *ErrorBundle.Wip,
+    ref_trace: *std.ArrayList(ErrorBundle.ReferenceTrace),
 ) Allocator.Error!void {
     const ip = &zcu.intern_pool;
     const gpa = zcu.comp.gpa;
@@ -5396,8 +5558,8 @@ pub fn populateReferenceTrace(
 }
 fn addReferenceTraceFrame(
     zcu: *Zcu,
-    eb: *std.zig.ErrorBundle.Wip,
-    ref_trace: *std.ArrayList(std.zig.ErrorBundle.ReferenceTrace),
+    eb: *ErrorBundle.Wip,
+    ref_trace: *std.ArrayList(ErrorBundle.ReferenceTrace),
     name: []const u8,
     lazy_src: Zcu.LazySrcLoc,
     inlined: bool,
@@ -5405,11 +5567,11 @@ fn addReferenceTraceFrame(
     const gpa = zcu.gpa;
     const src = lazy_src.upgrade(zcu);
     const source = src.file_scope.getSource(zcu) catch |err| {
-        try Compilation.unableToLoadZcuFile(zcu, eb, src.file_scope, err);
+        try unableToLoadFile(zcu, eb, src.file_scope, err);
         return error.AlreadyReported;
     };
     const span = src.span(zcu) catch |err| {
-        try Compilation.unableToLoadZcuFile(zcu, eb, src.file_scope, err);
+        try unableToLoadFile(zcu, eb, src.file_scope, err);
         return error.AlreadyReported;
     };
     const loc = std.zig.findLineColumn(source, span.main);

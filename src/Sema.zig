@@ -2713,7 +2713,7 @@ pub fn failWithOwnedErrorMsg(sema: *Sema, block: ?*Block, err_msg: *Zcu.ErrorMsg
 
     if (build_options.enable_debug_extensions and comp.debug_compile_errors) {
         var wip_errors = std.zig.ErrorBundle.Wip.init(gpa) catch @panic("out of memory");
-        Compilation.addModuleErrorMsg(zcu, &wip_errors, err_msg.*, false) catch @panic("out of memory");
+        zcu.addErrorMsg(&wip_errors, err_msg.*, false) catch @panic("out of memory");
         std.debug.print("compile error during Sema:\n", .{});
         var error_bundle = wip_errors.toOwnedBundle("") catch @panic("out of memory");
         error_bundle.renderToStderr(io, .{}, .auto) catch @panic("failed to print to stderr");
