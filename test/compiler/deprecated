@@ -1,0 +1,17 @@
+#zig build-exe {
+--name test
+-fallow-deprecated
+-Mroot=test.zig
+#}
+
+#write test.zig {
+fn assert(ok: bool) void {
+    if (!ok) unreachable;
+}
+const x = @deprecated(42);
+pub fn main() void {
+    assert(x == 42);
+}
+#}
+#update
+#check stdout

@@ -11,5 +11,5 @@ pub export fn foo() usize {
 #}
 #update
 #check errors {
-test.zig:1:13: error: reached deprecated code
+test.zig:1:13: error: deprecated
 #}

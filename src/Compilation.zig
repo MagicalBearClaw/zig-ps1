@@ -3949,6 +3949,7 @@ pub fn getAllErrorsAlloc(comp: *Compilation) Allocator.Error!ErrorBundle {
         for (zcu.failed_exports.values()) |value| {
             try zcu.addErrorMsg(&bundle, value.*, false);
         }
+        try zcu.addDeprecatedMessages(&bundle);
 
         const actual_error_count = zcu.intern_pool.global_error_set.getNamesFromMainThread().len;
         if (actual_error_count > zcu.error_limit) {

@@ -5252,7 +5252,7 @@ pub const ErrorNoteHashContext = struct {
     }
 };
 
-const default_reference_trace_len = 2;
+const default_reference_trace_len = 3;
 pub fn addErrorMsg(
     zcu: *Zcu,
     eb: *ErrorBundle.Wip,
@@ -5345,6 +5345,51 @@ pub fn addErrorMsg(
 
     for (notes_start.., notes.keys()) |i, note| {
         eb.extra.items[i] = @backingInt(eb.addErrorMessageAssumeCapacity(note));
+    }
+}
+
+pub fn addDeprecatedMessages(zcu: *Zcu, eb: *ErrorBundle.Wip) Allocator.Error!void {
+    if (zcu.deprecated_uses.count() == 0) return;
+
+    const gpa = zcu.gpa;
+
+    _ = try zcu.resolveReferences(); // Populates `deprecated_messages`.
+
+    for (zcu.deprecated_messages.items) |message| {
+        var ref_traces: std.ArrayList(ErrorBundle.ReferenceTrace) = .empty;
+        defer ref_traces.deinit(gpa);
+
+        const frame_limit: u32 = zcu.comp.reference_trace orelse default_reference_trace_len;
+        try zcu.populateReferenceTrace(message.reference_trace_root, frame_limit, eb, &ref_traces);
+
+        const err_src_loc = message.src_loc.upgrade(zcu);
+        const err_source = err_src_loc.file_scope.getSource(zcu) catch |err| {
+            return unableToLoadFile(zcu, eb, err_src_loc.file_scope, err);
+        };
+        const err_span = err_src_loc.span(zcu) catch |err| {
+            return unableToLoadFile(zcu, eb, err_src_loc.file_scope, err);
+        };
+        const err_loc = std.zig.findLineColumn(err_source, err_span.main);
+        const src_loc = try eb.addSourceLocation(.{
+            .src_path = try eb.printString("{f}", .{err_src_loc.file_scope.path.fmt(zcu.comp)}),
+            .span_start = err_span.start,
+            .span_main = err_span.main,
+            .span_end = err_span.end,
+            .line = @intCast(err_loc.line),
+            .column = @intCast(err_loc.column),
+            .source_line = try eb.addString(err_loc.source_line),
+            .reference_trace_len = @intCast(ref_traces.items.len),
+        });
+
+        for (ref_traces.items) |rt| {
+            try eb.addReferenceTrace(rt);
+        }
+
+        try eb.addRootErrorMessage(.{
+            .msg = try eb.addString("deprecated"),
+            .src_loc = src_loc,
+            .notes_len = 0,
+        });
     }
 }
 
