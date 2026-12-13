@@ -128,7 +128,7 @@ pub fn init(self: *ZigObject, elf_file: *Elf, options: InitOptions) !void {
                     .name = try elf_file.insertShString(".debug_str"),
                     .flags = elf.SHF_MERGE | elf.SHF_STRINGS,
                     .entsize = 1,
-                    .type = elf.SHT_PROGBITS,
+                    .type = @backingInt(elf.SHT.PROGBITS),
                     .addralign = 1,
                 });
                 self.debug_str_section_dirty = true;
@@ -138,7 +138,7 @@ pub fn init(self: *ZigObject, elf_file: *Elf, options: InitOptions) !void {
             if (self.debug_info_index == null) {
                 const osec = try elf_file.addSection(.{
                     .name = try elf_file.insertShString(".debug_info"),
-                    .type = elf.SHT_PROGBITS,
+                    .type = @backingInt(elf.SHT.PROGBITS),
                     .addralign = 1,
                 });
                 self.debug_info_section_dirty = true;
@@ -148,7 +148,7 @@ pub fn init(self: *ZigObject, elf_file: *Elf, options: InitOptions) !void {
             if (self.debug_abbrev_index == null) {
                 const osec = try elf_file.addSection(.{
                     .name = try elf_file.insertShString(".debug_abbrev"),
-                    .type = elf.SHT_PROGBITS,
+                    .type = @backingInt(elf.SHT.PROGBITS),
                     .addralign = 1,
                 });
                 self.debug_abbrev_section_dirty = true;
@@ -158,7 +158,7 @@ pub fn init(self: *ZigObject, elf_file: *Elf, options: InitOptions) !void {
             if (self.debug_aranges_index == null) {
                 const osec = try elf_file.addSection(.{
                     .name = try elf_file.insertShString(".debug_aranges"),
-                    .type = elf.SHT_PROGBITS,
+                    .type = @backingInt(elf.SHT.PROGBITS),
                     .addralign = 16,
                 });
                 self.debug_aranges_section_dirty = true;
@@ -168,7 +168,7 @@ pub fn init(self: *ZigObject, elf_file: *Elf, options: InitOptions) !void {
             if (self.debug_line_index == null) {
                 const osec = try elf_file.addSection(.{
                     .name = try elf_file.insertShString(".debug_line"),
-                    .type = elf.SHT_PROGBITS,
+                    .type = @backingInt(elf.SHT.PROGBITS),
                     .addralign = 1,
                 });
                 self.debug_line_section_dirty = true;
@@ -180,7 +180,7 @@ pub fn init(self: *ZigObject, elf_file: *Elf, options: InitOptions) !void {
                     .name = try elf_file.insertShString(".debug_line_str"),
                     .flags = elf.SHF_MERGE | elf.SHF_STRINGS,
                     .entsize = 1,
-                    .type = elf.SHT_PROGBITS,
+                    .type = @backingInt(elf.SHT.PROGBITS),
                     .addralign = 1,
                 });
                 self.debug_line_str_section_dirty = true;
@@ -190,7 +190,7 @@ pub fn init(self: *ZigObject, elf_file: *Elf, options: InitOptions) !void {
             if (self.debug_loclists_index == null) {
                 const osec = try elf_file.addSection(.{
                     .name = try elf_file.insertShString(".debug_loclists"),
-                    .type = elf.SHT_PROGBITS,
+                    .type = @backingInt(elf.SHT.PROGBITS),
                     .addralign = 1,
                 });
                 self.debug_loclists_section_dirty = true;
@@ -200,7 +200,7 @@ pub fn init(self: *ZigObject, elf_file: *Elf, options: InitOptions) !void {
             if (self.debug_rnglists_index == null) {
                 const osec = try elf_file.addSection(.{
                     .name = try elf_file.insertShString(".debug_rnglists"),
-                    .type = elf.SHT_PROGBITS,
+                    .type = @backingInt(elf.SHT.PROGBITS),
                     .addralign = 1,
                 });
                 self.debug_rnglists_section_dirty = true;
@@ -211,9 +211,9 @@ pub fn init(self: *ZigObject, elf_file: *Elf, options: InitOptions) !void {
                 const osec = try elf_file.addSection(.{
                     .name = try elf_file.insertShString(".eh_frame"),
                     .type = if (elf_file.getTarget().cpu.arch == .x86_64)
-                        elf.SHT_X86_64_UNWIND
+                        @backingInt(elf.SHT.X86_64_UNWIND)
                     else
-                        elf.SHT_PROGBITS,
+                        @backingInt(elf.SHT.PROGBITS),
                     .flags = elf.SHF_ALLOC,
                     .addralign = ptr_size,
                 });
@@ -655,7 +655,7 @@ pub fn scanRelocs(self: *ZigObject, elf_file: *Elf, undefs: anytype) !void {
         if (!atom_ptr.alive) continue;
         const shdr = atom_ptr.inputShdr(elf_file);
         if (shdr.sh_flags & elf.SHF_ALLOC == 0) continue;
-        if (shdr.sh_type == elf.SHT_NOBITS) continue;
+        if (shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
         if (atom_ptr.scanRelocsRequiresCode(elf_file)) {
             // TODO ideally we don't have to fetch the code here.
             // Perhaps it would make sense to save the code until flush where we
@@ -747,7 +747,7 @@ pub fn readFileContents(self: *ZigObject, elf_file: *Elf) !void {
     };
     var end_pos: u64 = elf_file.shdr_table_offset.? + elf_file.sections.items(.shdr).len * shsize;
     for (elf_file.sections.items(.shdr)) |shdr| {
-        if (shdr.sh_type == elf.SHT_NOBITS) continue;
+        if (shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
         end_pos = @max(end_pos, shdr.sh_offset + shdr.sh_size);
     }
     const size = std.math.cast(usize, end_pos) orelse return error.Overflow;
@@ -802,7 +802,7 @@ pub fn initRelaSections(self: *ZigObject, elf_file: *Elf) !void {
         if (self.relocs.items[rela_shndx].items.len == 0) continue;
         const out_shndx = atom_ptr.output_section_index;
         const out_shdr = elf_file.sections.items(.shdr)[out_shndx];
-        if (out_shdr.sh_type == elf.SHT_NOBITS) continue;
+        if (out_shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
         const rela_sect_name = try gpa.printSentinel(".rela{s}", .{
             elf_file.getShString(out_shdr.sh_name),
         }, 0);
@@ -823,7 +823,7 @@ pub fn addAtomsToRelaSections(self: *ZigObject, elf_file: *Elf) !void {
         if (self.relocs.items[rela_shndx].items.len == 0) continue;
         const out_shndx = atom_ptr.output_section_index;
         const out_shdr = elf_file.sections.items(.shdr)[out_shndx];
-        if (out_shdr.sh_type == elf.SHT_NOBITS) continue;
+        if (out_shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
         const rela_sect_name = try gpa.printSentinel(".rela{s}", .{
             elf_file.getShString(out_shdr.sh_name),
         }, 0);
@@ -999,7 +999,7 @@ pub fn uavSymbol(
     else osec: {
         const osec = try elf_file.addSection(.{
             .name = try elf_file.insertShString(".data.rel.ro"),
-            .type = elf.SHT_PROGBITS,
+            .type = @backingInt(elf.SHT.PROGBITS),
             .addralign = 1,
             .flags = elf.SHF_ALLOC | elf.SHF_WRITE,
         });
@@ -1133,7 +1133,7 @@ fn getNavShdrIndex(
             return osec;
         }
         const osec = try elf_file.addSection(.{
-            .type = elf.SHT_PROGBITS,
+            .type = @backingInt(elf.SHT.PROGBITS),
             .flags = elf.SHF_ALLOC | @as(u64, if (is_func) elf.SHF_EXECINSTR else elf.SHF_WRITE),
             .name = try elf_file.insertShString(section_name),
             .addralign = 1,
@@ -1159,12 +1159,12 @@ fn getNavShdrIndex(
             elf_file.sections.items(.shdr)[osec].sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
         } else if (std.mem.eql(u8, section_name, ".bss")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = elf.SHT_NOBITS;
+            shdr.sh_type = @backingInt(elf.SHT.NOBITS);
             shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
             self.bss_index = section_index;
         } else if (std.mem.startsWith(u8, section_name, ".bss.")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = elf.SHT_NOBITS;
+            shdr.sh_type = @backingInt(elf.SHT.NOBITS);
             shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
         } else if (std.mem.eql(u8, section_name, ".tdata")) {
             elf_file.sections.items(.shdr)[osec].sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE | elf.SHF_TLS;
@@ -1173,17 +1173,17 @@ fn getNavShdrIndex(
             elf_file.sections.items(.shdr)[osec].sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE | elf.SHF_TLS;
         } else if (std.mem.eql(u8, section_name, ".tbss")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = elf.SHT_NOBITS;
+            shdr.sh_type = @backingInt(elf.SHT.NOBITS);
             shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE | elf.SHF_TLS;
             self.tbss_index = section_index;
         } else if (std.mem.startsWith(u8, section_name, ".tbss.")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = elf.SHT_NOBITS;
+            shdr.sh_type = @backingInt(elf.SHT.NOBITS);
             shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE | elf.SHF_TLS;
         } else if (std.mem.eql(u8, section_name, ".eh_frame")) {
             const target = &zcu.navFileScope(nav_index).mod.?.resolved_target.result;
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            if (target.cpu.arch == .x86_64) shdr.sh_type = elf.SHT_X86_64_UNWIND;
+            if (target.cpu.arch == .x86_64) shdr.sh_type = @backingInt(elf.SHT.X86_64_UNWIND);
             shdr.sh_flags = elf.SHF_ALLOC;
             self.eh_frame_index = section_index;
         } else if (std.mem.eql(u8, section_name, ".debug_info")) {
@@ -1214,15 +1214,15 @@ fn getNavShdrIndex(
             elf_file.sections.items(.shdr)[osec].sh_flags = 0;
         } else if (std.mem.eql(u8, section_name, ".preinit_array") or std.mem.startsWith(u8, section_name, ".preinit_array.")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = elf.SHT_PREINIT_ARRAY;
+            shdr.sh_type = @backingInt(elf.SHT.PREINIT_ARRAY);
             shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
         } else if (std.mem.eql(u8, section_name, ".init_array") or std.mem.startsWith(u8, section_name, ".init_array.")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = elf.SHT_INIT_ARRAY;
+            shdr.sh_type = @backingInt(elf.SHT.INIT_ARRAY);
             shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
         } else if (std.mem.eql(u8, section_name, ".fini_array") or std.mem.startsWith(u8, section_name, ".fini_array.")) {
             const shdr = &elf_file.sections.items(.shdr)[osec];
-            shdr.sh_type = elf.SHT_FINI_ARRAY;
+            shdr.sh_type = @backingInt(elf.SHT.FINI_ARRAY);
             shdr.sh_flags = elf.SHF_ALLOC | elf.SHF_WRITE;
         }
         return osec;
@@ -1231,7 +1231,7 @@ fn getNavShdrIndex(
         if (self.text_index) |symbol_index|
             return self.symbol(symbol_index).outputShndx(elf_file).?;
         const osec = try elf_file.addSection(.{
-            .type = elf.SHT_PROGBITS,
+            .type = @backingInt(elf.SHT.PROGBITS),
             .flags = elf.SHF_ALLOC | elf.SHF_EXECINSTR,
             .name = try elf_file.insertShString(".text"),
             .addralign = 1,
@@ -1250,7 +1250,7 @@ fn getNavShdrIndex(
             const osec = try elf_file.addSection(.{
                 .name = try elf_file.insertShString(".tbss"),
                 .flags = elf.SHF_ALLOC | elf.SHF_WRITE | elf.SHF_TLS,
-                .type = elf.SHT_NOBITS,
+                .type = @backingInt(elf.SHT.NOBITS),
                 .addralign = 1,
             });
             self.tbss_index = try self.addSectionSymbol(gpa, try self.addString(gpa, ".tbss"), osec);
@@ -1259,7 +1259,7 @@ fn getNavShdrIndex(
         if (self.tdata_index) |symbol_index|
             return self.symbol(symbol_index).outputShndx(elf_file).?;
         const osec = try elf_file.addSection(.{
-            .type = elf.SHT_PROGBITS,
+            .type = @backingInt(elf.SHT.PROGBITS),
             .flags = elf.SHF_ALLOC | elf.SHF_WRITE | elf.SHF_TLS,
             .name = try elf_file.insertShString(".tdata"),
             .addralign = 1,
@@ -1272,7 +1272,7 @@ fn getNavShdrIndex(
             return self.symbol(symbol_index).outputShndx(elf_file).?;
         const osec = try elf_file.addSection(.{
             .name = try elf_file.insertShString(".data.rel.ro"),
-            .type = elf.SHT_PROGBITS,
+            .type = @backingInt(elf.SHT.PROGBITS),
             .addralign = 1,
             .flags = elf.SHF_ALLOC | elf.SHF_WRITE,
         });
@@ -1286,7 +1286,7 @@ fn getNavShdrIndex(
                     return self.symbol(symbol_index).outputShndx(elf_file).?;
                 const osec = try elf_file.addSection(.{
                     .name = try elf_file.insertShString(".data"),
-                    .type = elf.SHT_PROGBITS,
+                    .type = @backingInt(elf.SHT.PROGBITS),
                     .addralign = ptr_size,
                     .flags = elf.SHF_ALLOC | elf.SHF_WRITE,
                 });
@@ -1297,7 +1297,7 @@ fn getNavShdrIndex(
                 if (self.bss_index) |symbol_index|
                     return self.symbol(symbol_index).outputShndx(elf_file).?;
                 const osec = try elf_file.addSection(.{
-                    .type = elf.SHT_NOBITS,
+                    .type = @backingInt(elf.SHT.NOBITS),
                     .flags = elf.SHF_ALLOC | elf.SHF_WRITE,
                     .name = try elf_file.insertShString(".bss"),
                     .addralign = 1,
@@ -1313,7 +1313,7 @@ fn getNavShdrIndex(
         if (self.bss_index) |symbol_index|
             return self.symbol(symbol_index).outputShndx(elf_file).?;
         const osec = try elf_file.addSection(.{
-            .type = elf.SHT_NOBITS,
+            .type = @backingInt(elf.SHT.NOBITS),
             .flags = elf.SHF_ALLOC | elf.SHF_WRITE,
             .name = try elf_file.insertShString(".bss"),
             .addralign = 1,
@@ -1325,7 +1325,7 @@ fn getNavShdrIndex(
         return self.symbol(symbol_index).outputShndx(elf_file).?;
     const osec = try elf_file.addSection(.{
         .name = try elf_file.insertShString(".data"),
-        .type = elf.SHT_PROGBITS,
+        .type = @backingInt(elf.SHT.PROGBITS),
         .addralign = ptr_size,
         .flags = elf.SHF_ALLOC | elf.SHF_WRITE,
     });
@@ -1429,7 +1429,7 @@ fn updateNavCode(
     }
 
     const shdr = elf_file.sections.items(.shdr)[shdr_index];
-    if (shdr.sh_type != elf.SHT_NOBITS) {
+    if (shdr.sh_type != @backingInt(elf.SHT.NOBITS)) {
         const file_offset = atom_ptr.offset(elf_file);
         elf_file.base.file.?.writePositionalAll(io, code, file_offset) catch |err|
             return elf_file.base.cgFail(nav_index, "failed to write to output file: {t}", .{err});
@@ -1485,7 +1485,7 @@ fn updateTlv(
     self.navs.getPtr(nav_index).?.allocated = true;
 
     const shdr = elf_file.sections.items(.shdr)[shndx];
-    if (shdr.sh_type != elf.SHT_NOBITS) {
+    if (shdr.sh_type != @backingInt(elf.SHT.NOBITS)) {
         const file_offset = atom_ptr.offset(elf_file);
         elf_file.base.file.?.writePositionalAll(io, code, file_offset) catch |err|
             return elf_file.base.cgFail(nav_index, "failed to write to output file: {t}", .{err});
@@ -1582,7 +1582,7 @@ pub fn updateFunc(
                 const osec = try elf_file.addSection(.{
                     .name = try elf_file.insertShString(".text"),
                     .flags = elf.SHF_ALLOC | elf.SHF_EXECINSTR,
-                    .type = elf.SHT_PROGBITS,
+                    .type = @backingInt(elf.SHT.PROGBITS),
                     .addralign = 1,
                 });
                 self.text_index = try self.addSectionSymbol(gpa, try self.addString(gpa, ".text"), osec);
@@ -1746,7 +1746,7 @@ fn updateLazySymbol(
         else osec: {
             const osec = try elf_file.addSection(.{
                 .name = try elf_file.insertShString(".text"),
-                .type = elf.SHT_PROGBITS,
+                .type = @backingInt(elf.SHT.PROGBITS),
                 .addralign = 1,
                 .flags = elf.SHF_ALLOC | elf.SHF_EXECINSTR,
             });
@@ -1758,7 +1758,7 @@ fn updateLazySymbol(
         else osec: {
             const osec = try elf_file.addSection(.{
                 .name = try elf_file.insertShString(".rodata"),
-                .type = elf.SHT_PROGBITS,
+                .type = @backingInt(elf.SHT.PROGBITS),
                 .addralign = 1,
                 .flags = elf.SHF_ALLOC,
             });

@@ -48,10 +48,10 @@ fn collectRoots(gpa: Allocator, roots: *std.ArrayList(*Atom), elf_file: *Elf) !v
                 const name = atom.name(ef);
                 const is_gc_root = blk: {
                     if (shdr.sh_flags & elf.SHF_GNU_RETAIN != 0) break :blk true;
-                    if (shdr.sh_type == elf.SHT_NOTE) break :blk true;
-                    if (shdr.sh_type == elf.SHT_PREINIT_ARRAY) break :blk true;
-                    if (shdr.sh_type == elf.SHT_INIT_ARRAY) break :blk true;
-                    if (shdr.sh_type == elf.SHT_FINI_ARRAY) break :blk true;
+                    if (shdr.sh_type == @backingInt(elf.SHT.NOTE)) break :blk true;
+                    if (shdr.sh_type == @backingInt(elf.SHT.PREINIT_ARRAY)) break :blk true;
+                    if (shdr.sh_type == @backingInt(elf.SHT.INIT_ARRAY)) break :blk true;
+                    if (shdr.sh_type == @backingInt(elf.SHT.FINI_ARRAY)) break :blk true;
                     if (mem.startsWith(u8, name, ".ctors")) break :blk true;
                     if (mem.startsWith(u8, name, ".dtors")) break :blk true;
                     if (mem.startsWith(u8, name, ".init")) break :blk true;

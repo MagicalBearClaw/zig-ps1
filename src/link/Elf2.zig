@@ -152,7 +152,7 @@ dso_globals: DsoGlobals,
 /// Equivalent to a `PROGBITS` section's `MappedFile.Node` being marked as "moved".
 bss_moved: bool,
 /// The head of a linked list of relocations targeting a section. This is stored out-of-line because
-/// it only applies to input `SHT_NOBITS` and a few other fixed sections.
+/// it only applies to input `SHT.NOBITS` and a few other fixed sections.
 section_first_target_reloc: std.array_hash_map.Auto(Section.Index, Reloc.Index),
 
 /// Arena-allocated.
@@ -821,13 +821,13 @@ const Archive = struct {
 
 const Section = struct {
     /// File-backed node corresponding to this section.
-    /// This is `.none` for `SHT_NOBITS` sections.
+    /// This is `.none` for `SHT.NOBITS` sections.
     node: MappedFile.Node.Index.Optional,
     /// The head of a linked list of symbols in this section. This first symbol is the section
     /// symbol for relocatables.
     first_symbol: Symbol.Id,
     rela: union {
-        /// This field is active if and only if this section is *not* a `SHT_RELA` section.
+        /// This field is active if and only if this section is *not* a `SHT.RELA` section.
         ///
         /// This field's value refers to this section's corresponding relocation section, if it
         /// currently has one. If this section does not currently have a relocation section, the
@@ -839,7 +839,7 @@ const Section = struct {
         /// having separate relocation sections for each section.
         shndx: Section.Index,
 
-        /// This field is active if and only if this section *is* a `SHT_RELA` section.
+        /// This field is active if and only if this section *is* a `SHT.RELA` section.
         ///
         /// This is the head of a single-linked list of free `ElfN.Rela` entries in this section.
         /// Entries in this list have `info.type` set to `R_*_NONE`, have `info.sym` set to 0, and
@@ -954,7 +954,7 @@ const Section = struct {
 
         /// Convenience function for accessing a section's `MappedFile` node.
         ///
-        /// Asserts that the section's `ni` is not `.none` (so, the section type is not `SHT_NOBITS`).
+        /// Asserts that the section's `ni` is not `.none` (so, the section type is not `SHT.NOBITS`).
         pub fn node(shndx: Index, elf: *const Elf) MappedFile.Node.Index {
             return shndx.ptr(elf).node.unwrap().?;
         }
@@ -1073,7 +1073,7 @@ const Section = struct {
             }
         }
 
-        /// Asserts that `rela_shndx` is a `SHT_RELA` section and ensures that its node has enough
+        /// Asserts that `rela_shndx` is a `SHT.RELA` section and ensures that its node has enough
         /// unused space to hold `n` additional `ElfN.Rela` entries.
         fn relaEnsureAdditionalCapacity(rela_shndx: Index, elf: *Elf, n: usize) Error!void {
             const ni = rela_shndx.node(elf);
@@ -1100,7 +1100,7 @@ const Section = struct {
             try ni.ensureMinimumSize(elf.base.comp.gpa, &elf.mf, need_size);
         }
 
-        /// Asserts that `rela_shndx` is a `SHT_RELA` section and deletes the `ElfN.Rela` entry at
+        /// Asserts that `rela_shndx` is a `SHT.RELA` section and deletes the `ElfN.Rela` entry at
         /// the given `index` in it. The entry is added to the free-list for reuse later. Asserts
         /// that the relocation entry at `index` is not already free.
         fn relaDeleteOne(rela_shndx: Index, elf: *const Elf, index: RelaIndex) void {
@@ -1139,7 +1139,7 @@ const Section = struct {
             rela_shndx.ptr(elf).rela.free_head = index.toOptional();
         }
 
-        /// Asserts that `rela_shndx` is a `SHT_RELA` section and adds a new `ElfN.Rela` entry to it
+        /// Asserts that `rela_shndx` is a `SHT.RELA` section and adds a new `ElfN.Rela` entry to it
         /// with the given field values. Returns the index of the populated entry. Asserts that
         /// capacity for this operation was already guaranteed using `relaEnsureAdditionalCapacity`.
         fn relaAddOneAssumeCapacity(rela_shndx: Index, elf: *const Elf, opts: struct {
@@ -1198,7 +1198,7 @@ const Section = struct {
             }
         }
 
-        /// Asserts that `rela_shndx` is a `SHT_RELA` section and updates the `info.sym` field of
+        /// Asserts that `rela_shndx` is a `SHT.RELA` section and updates the `info.sym` field of
         /// the `ElfN.Rela` entry at the given index. As with `relaAddOneAssumeCapacity`, the symbol
         /// index is a raw `u32`, because it may be an index into `.symtab` or an index into
         /// `.dynsym`. Asserts that `index` is not in the free-list (i.e. is not deleted).
@@ -1223,7 +1223,7 @@ const Section = struct {
             }
         }
 
-        /// Asserts that `rela_shndx` is a `SHT_RELA` section and updates the `offset` field of the
+        /// Asserts that `rela_shndx` is a `SHT.RELA` section and updates the `offset` field of the
         /// `ElfN.Rela` entry at the given index. Asserts that `index` is not in the free-list (i.e.
         /// it is not deleted).
         fn relaSetOffset(rela_shndx: Index, elf: *const Elf, index: RelaIndex, new_offset: u64) void {
@@ -1244,7 +1244,7 @@ const Section = struct {
             }
         }
 
-        /// Asserts that `rela_shndx` is a `SHT_RELA` section and updates the `offset` field of the
+        /// Asserts that `rela_shndx` is a `SHT.RELA` section and updates the `offset` field of the
         /// `ElfN.Rela` entry at the given index, by subtracting `old_base` and adding `new_base`.
         /// Asserts that `index` is not in the free-list (i.e. it is not deleted).
         fn relaAdjustOffset(rela_shndx: Index, elf: *const Elf, index: RelaIndex, old_base: u64, new_base: u64) void {
@@ -1268,7 +1268,7 @@ const Section = struct {
             }
         }
 
-        /// Asserts that `rela_shndx` is a `SHT_RELA` section and updates the `addend` field of the
+        /// Asserts that `rela_shndx` is a `SHT.RELA` section and updates the `addend` field of the
         /// `ElfN.Rela` entry at the given index. Asserts that `index` is not in the free-list (i.e.
         /// it is not deleted).
         fn relaSetAddend(rela_shndx: Index, elf: *const Elf, index: RelaIndex, new_addend: u64) void {
@@ -2105,7 +2105,7 @@ const Reloc = struct {
     /// Back-reference in a doubly-linked list---see `next`.
     prev: Reloc.Index,
     /// If this relocation has a corresponding output relocation, this is its index within the
-    /// appropriate SHT_RELA section (see `relaSection`). If there is no output relocation
+    /// appropriate SHT.RELA section (see `relaSection`). If there is no output relocation
     /// corresponding to this relocation, this is `.none`.
     ///
     /// If we are producing a relocatable, this field is always populated, because all relocations
@@ -8325,7 +8325,7 @@ fn versymSlice(elf: *const Elf) []std.elf.Versym {
     return @ptrCast(@alignCast(raw_slice[0..@intCast(size)]));
 }
 
-/// Although `.gnu.version_d` (the `SHT_VERDEF` section) can have essentially any layout, we always
+/// Although `.gnu.version_d` (the `SHT.VERDEF` section) can have essentially any layout, we always
 /// organize it as an array of contiguous entries where each entry is a single `std.elf.Verdef` with
 /// a single `std.elf.Verdaux`. This type represents a single such entry; the section contents is
 /// then effectively an array of these.
@@ -9093,7 +9093,7 @@ fn loadObject(
                         .GNU_VERSYM,
                         => |sht| return diags.failParse(
                             path,
-                            "section {q} has type SHT_{s} which is illegal in relocatables",
+                            "section {q} has type SHT.{s} which is illegal in relocatables",
                             .{ name, std.enums.tagName(std.elf.SHT, sht) orelse switch (sht) {
                                 .GNU_HASH => "GNU_HASH",
                                 .GNU_VERDEF => "GNU_VERDEF",
@@ -9161,7 +9161,7 @@ fn loadObject(
                         ),
                         error.UnsupportedNobitsSection => return diags.failParse(
                             path,
-                            "unsupported section type SHT_NOBITS for non-bss section {q}",
+                            "unsupported section type SHT.NOBITS for non-bss section {q}",
                             .{name},
                         ),
                     };
@@ -9175,7 +9175,7 @@ fn loadObject(
                         );
                         if (section.shdr.type != .PROGBITS) return diags.failParse(
                             path,
-                            "section {q} has flag SHF_COMPRESSED but is not SHT_PROGBITS",
+                            "section {q} has flag SHF_COMPRESSED but is not SHT.PROGBITS",
                             .{name},
                         );
                     }
@@ -9386,13 +9386,13 @@ fn loadObject(
                         .INIT_ARRAY => {
                             switch (section.shdr.entsize) {
                                 0, class.size() => {},
-                                else => return diags.failParse(path, "bad entsize on SHT_INIT_ARRAY shdr", .{}),
+                                else => return diags.failParse(path, "bad entsize on SHT.INIT_ARRAY shdr", .{}),
                             }
                             if (section.shdr.addralign > class.size()) {
-                                return diags.failParse(path, "bad addralign on SHT_INIT_ARRAY shdr", .{});
+                                return diags.failParse(path, "bad addralign on SHT.INIT_ARRAY shdr", .{});
                             }
                             if (section.shdr.size % class.size() != 0) {
-                                return diags.failParse(path, "bad size on SHT_INIT_ARRAY shdr", .{});
+                                return diags.failParse(path, "bad size on SHT.INIT_ARRAY shdr", .{});
                             }
                             const isi = try elf.addInitFiniArrayInputSectionAssumeCapacity(.{
                                 .shndx = shndx,
@@ -9412,13 +9412,13 @@ fn loadObject(
                         .FINI_ARRAY => {
                             switch (section.shdr.entsize) {
                                 0, class.size() => {},
-                                else => return diags.failParse(path, "bad entsize on SHT_FINI_ARRAY shdr", .{}),
+                                else => return diags.failParse(path, "bad entsize on SHT.FINI_ARRAY shdr", .{}),
                             }
                             if (section.shdr.addralign > class.size()) {
-                                return diags.failParse(path, "bad addralign on SHT_FINI_ARRAY shdr", .{});
+                                return diags.failParse(path, "bad addralign on SHT.FINI_ARRAY shdr", .{});
                             }
                             if (section.shdr.size % class.size() != 0) {
-                                return diags.failParse(path, "bad size on SHT_FINI_ARRAY shdr", .{});
+                                return diags.failParse(path, "bad size on SHT.FINI_ARRAY shdr", .{});
                             }
                             const isi = try elf.addInitFiniArrayInputSectionAssumeCapacity(.{
                                 .shndx = shndx,
@@ -9438,13 +9438,13 @@ fn loadObject(
                         .PREINIT_ARRAY => {
                             switch (section.shdr.entsize) {
                                 0, class.size() => {},
-                                else => return diags.failParse(path, "bad entsize on SHT_PREINIT_ARRAY shdr", .{}),
+                                else => return diags.failParse(path, "bad entsize on SHT.PREINIT_ARRAY shdr", .{}),
                             }
                             if (section.shdr.addralign > class.size()) {
-                                return diags.failParse(path, "bad addralign on SHT_PREINIT_ARRAY shdr", .{});
+                                return diags.failParse(path, "bad addralign on SHT.PREINIT_ARRAY shdr", .{});
                             }
                             if (section.shdr.size % class.size() != 0) {
-                                return diags.failParse(path, "bad size on SHT_PREINIT_ARRAY shdr", .{});
+                                return diags.failParse(path, "bad size on SHT.PREINIT_ARRAY shdr", .{});
                             }
                             const isi = try elf.addInitFiniArrayInputSectionAssumeCapacity(.{
                                 .shndx = shndx,
@@ -9454,7 +9454,7 @@ fn loadObject(
                                     .size = section.shdr.size,
                                 },
                                 .input_section_name = name,
-                                // Unlike `SHT_INIT_ARRAY` and `SHT_FINI_ARRAY`, `SHT_PREINIT_ARRAY`
+                                // Unlike `SHT.INIT_ARRAY` and `SHT.FINI_ARRAY`, `SHT.PREINIT_ARRAY`
                                 // does not support specifying "priority" values via section names
                                 // like `.preinit_array.00000` and `.preinit_array.12345`.
                                 .priorities = null,
@@ -9481,7 +9481,7 @@ fn loadObject(
                         if (symtab_shndx == std.elf.SHN_UNDEF) symtab_shndx = @intCast(shndx);
                         if (symtab_shndx != shndx) return diags.failParse(
                             path,
-                            "multiple SHT_SYMTAB sections",
+                            "multiple SHT.SYMTAB sections",
                             .{},
                         );
                     },
@@ -9494,7 +9494,7 @@ fn loadObject(
                         } else if (section.shdr.link != symtab_shndx) continue;
                         if (symtab_shndx_section) |_| return diags.failParse(
                             path,
-                            "multiple SHT_SYMTAB_SHNDX sections target the same SHT_SYMTAB section",
+                            "multiple SHT.SYMTAB_SHNDX sections target the same SHT.SYMTAB section",
                             .{},
                         );
                         symtab_shndx_section = section;
@@ -9780,7 +9780,7 @@ fn loadObject(
                         defer relocs_trace.end();
 
                         if (symtab_shndx == std.elf.SHN_UNDEF or rel_sec.shdr.link != symtab_shndx) {
-                            return diags.failParse(path, "relocation section does not link to SHT_SYMTAB section", .{});
+                            return diags.failParse(path, "relocation section does not link to SHT.SYMTAB section", .{});
                         }
                         if (rel_sec.shdr.info == std.elf.SHN_UNDEF or rel_sec.shdr.info >= shnum) {
                             return diags.failParse(
@@ -9809,7 +9809,7 @@ fn loadObject(
                                     switch (placement) {
                                         else => unreachable,
                                         .merge => "SHF_MERGE",
-                                        .nobits => "SHT_NOBITS",
+                                        .nobits => "SHT.NOBITS",
                                     },
                                     std.mem.sliceTo(shstrtab[loc_sec.shdr.name..], 0),
                                 },
@@ -10031,38 +10031,38 @@ fn loadDso(
                         .GNU_VERSYM => &opt_versym,
                     };
                     if (ptr.* != null) {
-                        return diags.failParse(path, "multiple SHT_{t} sections", .{sh.type});
+                        return diags.failParse(path, "multiple SHT.{t} sections", .{sh.type});
                     }
                     ptr.* = .{ .shndx = @intCast(shndx), .sh = sh };
                 }
 
                 const dynamic = opt_dynamic orelse {
-                    return diags.failParse(path, "missing SHT_DYNAMIC section", .{});
+                    return diags.failParse(path, "missing SHT.DYNAMIC section", .{});
                 };
                 const dynsym = opt_dynsym orelse {
-                    return diags.failParse(path, "missing SHT_DYNSYM section", .{});
+                    return diags.failParse(path, "missing SHT.DYNSYM section", .{});
                 };
 
                 const dynstr_shndx = dynamic.sh.link;
                 if (dynstr_shndx >= shnum) {
-                    return diags.failParse(path, "SHT_DYNAMIC section does not link to a valid section", .{});
+                    return diags.failParse(path, "SHT.DYNAMIC section does not link to a valid section", .{});
                 }
                 try fr.seekTo(ehdr.shoff + dynstr_shndx * ehdr.shentsize);
                 const dynstr_sh = try r.peekStruct(ElfN.Shdr, target_endian);
                 if (dynstr_sh.type != .STRTAB) {
-                    return diags.failParse(path, "SHT_DYNAMIC section does not link to a SHT_STRTAB section", .{});
+                    return diags.failParse(path, "SHT.DYNAMIC section does not link to a SHT.STRTAB section", .{});
                 }
 
                 // Validate all the other shdr `link` fields. After this we won't need the shndx
                 // values for anything else.
                 if (dynsym.sh.link != dynstr_shndx) {
-                    return diags.failParse(path, "SHT_DYNSYM section does not link to the dynamic string table section", .{});
+                    return diags.failParse(path, "SHT.DYNSYM section does not link to the dynamic string table section", .{});
                 }
                 if (opt_verdef) |verdef| if (verdef.sh.link != dynstr_shndx) {
-                    return diags.failParse(path, "SHT_GNU_VERDEF section does not link to the dynamic string table section", .{});
+                    return diags.failParse(path, "SHT.GNU_VERDEF section does not link to the dynamic string table section", .{});
                 };
                 if (opt_versym) |versym| if (versym.sh.link != dynsym.shndx) {
-                    return diags.failParse(path, "SHT_GNU_VERSYM section does not link to the dynamic symbol table section", .{});
+                    return diags.failParse(path, "SHT.GNU_VERSYM section does not link to the dynamic symbol table section", .{});
                 };
 
                 break :shdr .{
@@ -10075,7 +10075,7 @@ fn loadDso(
             };
 
             if (shdr.dynamic.entsize != @sizeOf(ElfN.Addr) * 2) {
-                return diags.failParse(path, "bad SHT_DYNAMIC section entsize", .{});
+                return diags.failParse(path, "bad SHT.DYNAMIC section entsize", .{});
             }
             const dynnum = std.math.divExact(
                 u32,
@@ -10083,7 +10083,7 @@ fn loadDso(
                 @sizeOf(ElfN.Addr) * 2,
             ) catch return diags.failParse(
                 path,
-                "SHT_DYNAMIC section size (0x{x}) is not a multiple of entsize (0x{x})",
+                "SHT.DYNAMIC section size (0x{x}) is not a multiple of entsize (0x{x})",
                 .{ shdr.dynamic.size, @sizeOf(ElfN.Addr) * 2 },
             );
 
@@ -10109,7 +10109,7 @@ fn loadDso(
                 const versym_sh = shdr.versym orelse break :versym &.{};
                 if (versym_sh.size != symnum * 2) return diags.failParse(
                     path,
-                    "SHT_GNU_VERSYM section has invalid size (expected 0x{x}, got 0x{x})",
+                    "SHT.GNU_VERSYM section has invalid size (expected 0x{x}, got 0x{x})",
                     .{ symnum * 2, versym_sh.size },
                 );
                 const versym = try gpa.alloc(std.elf.Versym, symnum);
@@ -10131,7 +10131,7 @@ fn loadDso(
 
                 const num_versions = verdef_sh.info;
                 if (num_versions > std.math.maxInt(u16)) {
-                    return diags.failParse(path, "entry count of SHT_GNU_VERDEF section is too large", .{});
+                    return diags.failParse(path, "entry count of SHT.GNU_VERDEF section is too large", .{});
                 }
 
                 // First pass: find the largest version index, because they're not actually indices,
@@ -13448,7 +13448,7 @@ fn updateSegmentLoadAddresses(elf: *Elf) std.mem.Allocator.Error!void {
                 elf.targetStore(&ph.@"align", @intCast(ph_align.toByteUnits()));
 
                 // The size of the segment in memory is equal to the size of the segment in the file
-                // plus the size of any `SHT_NOBITS` section(s) at the end of the segment.
+                // plus the size of any `SHT.NOBITS` section(s) at the end of the segment.
                 const ph_memsz: u64 = memsz: {
                     _, const file_size: u64 = segment_ni.location(&elf.mf).resolve(&elf.mf);
                     if (segment_ni == elf.ni.data) {
@@ -14811,7 +14811,7 @@ fn allocNobitsSpace(
     @"align": Alignment,
     size: u64,
 ) Error!u64 {
-    assert(shndx.ptr(elf).node == .none); // must be a SHT_NOBITS section
+    assert(shndx.ptr(elf).node == .none); // must be a SHT.NOBITS section
     try shndx.ensureAligned(elf, @"align");
     switch (elf.shdrPtr(shndx)) {
         inline else => |shdr| {

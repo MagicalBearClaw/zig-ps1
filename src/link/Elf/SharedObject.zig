@@ -149,10 +149,10 @@ pub fn parseHeader(
     for (sections, 0..) |shdr, i_usize| {
         const i: u32 = @intCast(i_usize);
         switch (shdr.sh_type) {
-            elf.SHT_DYNSYM => dynsym_sect_index = i,
-            elf.SHT_DYNAMIC => dynamic_sect_index = i,
-            elf.SHT_GNU_VERSYM => versym_sect_index = i,
-            elf.SHT_GNU_VERDEF => verdef_sect_index = i,
+            @backingInt(elf.SHT.DYNSYM) => dynsym_sect_index = i,
+            @backingInt(elf.SHT.DYNAMIC) => dynamic_sect_index = i,
+            @backingInt(elf.SHT.GNU_VERSYM) => versym_sect_index = i,
+            @backingInt(elf.SHT.GNU_VERDEF) => verdef_sect_index = i,
             else => continue,
         }
     }

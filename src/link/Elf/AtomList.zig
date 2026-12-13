@@ -94,7 +94,7 @@ pub fn write(list: AtomList, buffer: *std.Io.Writer.Allocating, undefs: anytype,
     const gpa = comp.gpa;
     const io = comp.io;
     const osec = elf_file.sections.items(.shdr)[list.output_section_index];
-    assert(osec.sh_type != elf.SHT_NOBITS);
+    assert(osec.sh_type != @backingInt(elf.SHT.NOBITS));
     assert(!list.dirty);
 
     log.debug("writing atoms in section '{s}'", .{elf_file.getShString(osec.sh_name)});
@@ -132,7 +132,7 @@ pub fn writeRelocatable(list: AtomList, allocator: Allocator, buffer: *std.Array
     const gpa = comp.gpa;
     const io = comp.io;
     const osec = elf_file.sections.items(.shdr)[list.output_section_index];
-    assert(osec.sh_type != elf.SHT_NOBITS);
+    assert(osec.sh_type != @backingInt(elf.SHT.NOBITS));
 
     log.debug("writing atoms in section '{s}'", .{elf_file.getShString(osec.sh_name)});
 

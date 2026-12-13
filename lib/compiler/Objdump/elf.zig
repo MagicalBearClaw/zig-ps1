@@ -498,7 +498,7 @@ fn scanSections(
         };
     }
 
-    // Load the contents of all `SHT_STRTAB` sections. We do this first so that we can load the
+    // Load the contents of all `SHT.STRTAB` sections. We do this first so that we can load the
     // section names from the shstrtab section.
     for (sections, 0..) |*section, shndx| {
         if (section.type != .STRTAB) continue;
@@ -1335,7 +1335,7 @@ fn scanVerdefSection(
     section.contents = .{ .verdef = versions.items };
 
     for (versions.items) |version| {
-        // In the `SHT_GNU_VERSYM` sections which actually assign versions to symbols, the top bit
+        // In the `SHT.GNU_VERSYM` sections which actually assign versions to symbols, the top bit
         // of the version index is repurposed as a flag, so if a version index has that bit set, it
         // cannot be referenced.
         if (@as(std.elf.Versym, @bitCast(version.ver_ndx)).HIDDEN) try d.warn(
@@ -1456,7 +1456,7 @@ fn scanVerneedSection(
     section.contents = .{ .verneed = versions.items };
 
     for (versions.items) |version| {
-        // In the `SHT_GNU_VERSYM` sections which actually assign versions to symbols, the top bit
+        // In the `SHT.GNU_VERSYM` sections which actually assign versions to symbols, the top bit
         // of the version index is repurposed as a flag, so if a version index has that bit set, it
         // cannot be referenced.
         if (@as(std.elf.Versym, @bitCast(version.ver_ndx)).HIDDEN) try d.warn(
@@ -3283,8 +3283,8 @@ fn hexDumpSection(
     defer sorted_symbols.deinit(gpa);
 
     {
-        // Try to find a `SHT_SYMTAB` section. We prefer not to use `relocs_symtab` because it may
-        // be a `SHT_DYNSYM` section which only contains dynamic symbols.
+        // Try to find a `SHT.SYMTAB` section. We prefer not to use `relocs_symtab` because it may
+        // be a `SHT.DYNSYM` section which only contains dynamic symbols.
         const symtab: []const Section.Contents.Symbol, const strtab: []const u8 = for (sections) |*symtab_section| {
             const symtab = switch (symtab_section.contents) {
                 .symtab => |symtab| symtab,

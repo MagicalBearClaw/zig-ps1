@@ -1488,11 +1488,11 @@ pub const GroupSection = struct {
         for (members) |shndx| {
             const shdr = object.shdrs.items[shndx];
             switch (shdr.sh_type) {
-                elf.SHT_RELA => {
+                @backingInt(elf.SHT.RELA) => {
                     const atom_index = object.atoms_indexes.items[shdr.sh_info];
                     const atom = object.atom(atom_index).?;
                     const rela_shndx = for (elf_file.sections.items(.shdr), 0..) |rela_shdr, rela_shndx| {
-                        if (rela_shdr.sh_type == elf.SHT_RELA and
+                        if (rela_shdr.sh_type == @backingInt(elf.SHT.RELA) and
                             atom.output_section_index == rela_shdr.sh_info)
                             break rela_shndx;
                     } else unreachable;

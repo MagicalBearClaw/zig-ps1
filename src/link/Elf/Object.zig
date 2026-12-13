@@ -112,7 +112,7 @@ pub fn parse(
     for (self.shdrs.items, 0..) |shdr, i| {
         const atom_ptr = self.atom(self.atoms_indexes.items[i]) orelse continue;
         if (!atom_ptr.alive) continue;
-        if ((target.cpu.arch == .x86_64 and shdr.sh_type == elf.SHT_X86_64_UNWIND) or
+        if ((target.cpu.arch == .x86_64 and shdr.sh_type == @backingInt(elf.SHT.X86_64_UNWIND)) or
             mem.eql(u8, self.getString(atom_ptr.name_offset), ".eh_frame"))
         {
             try self.parseEhFrame(gpa, io, handle, @intCast(i), target);
@@ -162,7 +162,7 @@ pub fn parseCommon(
     try self.shdrs.appendUnalignedSlice(gpa, shdrs);
 
     for (self.shdrs.items) |shdr| {
-        if (shdr.sh_type != elf.SHT_NOBITS) {
+        if (shdr.sh_type != @backingInt(elf.SHT.NOBITS)) {
             if (file_size < offset + shdr.sh_offset or file_size < offset + shdr.sh_offset + shdr.sh_size) {
                 return diags.failParse(path, "corrupt section: extends past the end of file", .{});
             }
@@ -179,7 +179,7 @@ pub fn parseCommon(
     try self.strtab.appendSlice(gpa, shstrtab);
 
     const symtab_index = for (self.shdrs.items, 0..) |shdr, i| switch (shdr.sh_type) {
-        elf.SHT_SYMTAB => break @as(u32, @intCast(i)),
+        @backingInt(elf.SHT.SYMTAB) => break @as(u32, @intCast(i)),
         else => {},
     } else null;
 
@@ -308,10 +308,10 @@ fn initAtoms(
     for (shdrs, 0..) |shdr, i| {
         if (shdr.sh_flags & elf.SHF_EXCLUDE != 0 and
             shdr.sh_flags & elf.SHF_ALLOC == 0 and
-            shdr.sh_type != elf.SHT_LLVM_ADDRSIG) continue;
+            shdr.sh_type != @backingInt(elf.SHT.LLVM_ADDRSIG)) continue;
 
         switch (shdr.sh_type) {
-            elf.SHT_GROUP => {
+            @backingInt(elf.SHT.GROUP) => {
                 if (shdr.sh_info >= self.symtab.items.len) {
                     // TODO convert into an error
                     log.debug("{f}: invalid symbol index in sh_info", .{self.fmtPath()});
@@ -351,17 +351,17 @@ fn initAtoms(
                             .is_comdat = group_members[0] == elf.GRP_COMDAT,
                         };
                     },
-                    else => return diags.failParse(path, "corrupt section group: unknown SHT_GROUP format", .{}),
+                    else => return diags.failParse(path, "corrupt section group: unknown SHT.GROUP format", .{}),
                 }
             },
 
-            elf.SHT_SYMTAB_SHNDX => @panic("TODO SHT_SYMTAB_SHNDX"),
+            @backingInt(elf.SHT.SYMTAB_SHNDX) => @panic("TODO SHT.SYMTAB_SHNDX"),
 
-            elf.SHT_NULL,
-            elf.SHT_REL,
-            elf.SHT_RELA,
-            elf.SHT_SYMTAB,
-            elf.SHT_STRTAB,
+            @backingInt(elf.SHT.NULL),
+            @backingInt(elf.SHT.REL),
+            @backingInt(elf.SHT.RELA),
+            @backingInt(elf.SHT.SYMTAB),
+            @backingInt(elf.SHT.STRTAB),
             => {},
 
             else => {
@@ -386,7 +386,7 @@ fn initAtoms(
 
     // Parse relocs sections if any.
     for (shdrs, 0..) |shdr, i| switch (shdr.sh_type) {
-        elf.SHT_REL, elf.SHT_RELA => {
+        @backingInt(elf.SHT.REL), @backingInt(elf.SHT.RELA) => {
             const atom_index = self.atoms_indexes.items[shdr.sh_info];
             if (self.atom(atom_index)) |atom_ptr| {
                 const relocs = try self.preadRelocsAlloc(gpa, io, handle, @intCast(i));
@@ -457,7 +457,7 @@ fn parseEhFrame(
     target: *const std.Target,
 ) !void {
     const relocs_shndx = for (self.shdrs.items, 0..) |shdr, i| switch (shdr.sh_type) {
-        elf.SHT_RELA => if (shdr.sh_info == shndx) break @as(u32, @intCast(i)),
+        @backingInt(elf.SHT.RELA) => if (shdr.sh_info == shndx) break @as(u32, @intCast(i)),
         else => {},
     } else null;
 
@@ -604,7 +604,7 @@ pub fn scanRelocs(self: *Object, elf_file: *Elf, undefs: anytype) !void {
         if (!atom_ptr.alive) continue;
         const shdr = atom_ptr.inputShdr(elf_file);
         if (shdr.sh_flags & elf.SHF_ALLOC == 0) continue;
-        if (shdr.sh_type == elf.SHT_NOBITS) continue;
+        if (shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
         if (atom_ptr.scanRelocsRequiresCode(elf_file)) {
             // TODO ideally, we don't have to decompress at this stage (should already be done)
             // and we just fetch the code slice.
@@ -730,7 +730,7 @@ pub fn markEhFrameAtomsDead(self: *Object, elf_file: *Elf) void {
     const cpu_arch = elf_file.getTarget().cpu.arch;
     for (self.atoms_indexes.items) |atom_index| {
         const atom_ptr = self.atom(atom_index) orelse continue;
-        const is_eh_frame = (cpu_arch == .x86_64 and atom_ptr.inputShdr(elf_file).sh_type == elf.SHT_X86_64_UNWIND) or
+        const is_eh_frame = (cpu_arch == .x86_64 and atom_ptr.inputShdr(elf_file).sh_type == @backingInt(elf.SHT.X86_64_UNWIND)) or
             mem.eql(u8, atom_ptr.name(elf_file), ".eh_frame");
         if (atom_ptr.alive and is_eh_frame) atom_ptr.alive = false;
     }
@@ -1003,7 +1003,7 @@ pub fn convertCommonSymbols(self: *Object, elf_file: *Elf) !void {
         const sh_size = math.cast(usize, esym.st_size) orelse return error.Overflow;
         shdr.* = .{
             .sh_name = name_offset,
-            .sh_type = elf.SHT_NOBITS,
+            .sh_type = @backingInt(elf.SHT.NOBITS),
             .sh_flags = sh_flags,
             .sh_addr = 0,
             .sh_offset = 0,
@@ -1089,7 +1089,7 @@ pub fn initRelaSections(self: *Object, elf_file: *Elf) !void {
             .type = shdr.sh_type,
         });
         const out_shdr = &elf_file.sections.items(.shdr)[out_shndx];
-        out_shdr.sh_type = elf.SHT_RELA;
+        out_shdr.sh_type = @backingInt(elf.SHT.RELA);
         out_shdr.sh_addralign = @alignOf(elf.Elf64.Rela);
         out_shdr.sh_entsize = @sizeOf(elf.Elf64.Rela);
         out_shdr.sh_flags |= elf.SHF_INFO_LINK;

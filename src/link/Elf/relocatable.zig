@@ -236,9 +236,9 @@ fn initSections(elf_file: *Elf) !void {
                 try elf_file.addSection(.{
                     .name = try elf_file.insertShString(".eh_frame"),
                     .type = if (elf_file.getTarget().cpu.arch == .x86_64)
-                        elf.SHT_X86_64_UNWIND
+                        @backingInt(elf.SHT.X86_64_UNWIND)
                     else
-                        elf.SHT_PROGBITS,
+                        @backingInt(elf.SHT.PROGBITS),
                     .flags = elf.SHF_ALLOC,
                     .addralign = elf_file.ptrWidthBytes(),
                 });
@@ -266,7 +266,7 @@ fn initGroups(elf_file: *Elf) !void {
             cg_sec.* = .{
                 .shndx = try elf_file.addSection(.{
                     .name = try elf_file.insertShString(".group"),
-                    .type = elf.SHT_GROUP,
+                    .type = @backingInt(elf.SHT.GROUP),
                     .entsize = @sizeOf(u32),
                     .addralign = @alignOf(u32),
                 }),
@@ -288,7 +288,7 @@ fn updateSectionSizes(elf_file: *Elf) !void {
 
     for (slice.items(.shdr), 0..) |*shdr, shndx| {
         const atom_list = slice.items(.atom_list)[shndx];
-        if (shdr.sh_type != elf.SHT_RELA) continue;
+        if (shdr.sh_type != @backingInt(elf.SHT.RELA)) continue;
         if (@as(u32, @intCast(shndx)) == elf_file.section_indexes.eh_frame) continue;
         for (atom_list.items) |ref| {
             const atom_ptr = elf_file.atom(ref) orelse continue;
@@ -327,9 +327,9 @@ fn updateGroupsSizes(elf_file: *Elf) void {
 /// Allocates alloc sections when merging relocatable objects files together.
 fn allocateAllocSections(elf_file: *Elf) !void {
     for (elf_file.sections.items(.shdr), 0..) |*shdr, shndx| {
-        if (shdr.sh_type == elf.SHT_NULL) continue;
+        if (shdr.sh_type == @backingInt(elf.SHT.NULL)) continue;
         if (shdr.sh_flags & elf.SHF_ALLOC == 0) continue;
-        if (shdr.sh_type == elf.SHT_NOBITS) {
+        if (shdr.sh_type == @backingInt(elf.SHT.NOBITS)) {
             shdr.sh_offset = 0;
             continue;
         }
@@ -363,7 +363,7 @@ fn writeAtoms(elf_file: *Elf) !void {
 
     const slice = elf_file.sections.slice();
     for (slice.items(.shdr), slice.items(.atom_list_2)) |shdr, atom_list| {
-        if (shdr.sh_type == elf.SHT_NOBITS) continue;
+        if (shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
         if (atom_list.atoms.keys().len == 0) continue;
         try atom_list.writeRelocatable(gpa, &buffer, elf_file);
     }
@@ -383,7 +383,7 @@ fn writeSyntheticSections(elf_file: *Elf) !void {
     };
 
     for (slice.items(.shdr), slice.items(.atom_list), 0..) |shdr, atom_list, shndx| {
-        if (shdr.sh_type != elf.SHT_RELA) continue;
+        if (shdr.sh_type != @backingInt(elf.SHT.RELA)) continue;
         if (atom_list.items.len == 0) continue;
         if (@as(u32, @intCast(shndx)) == elf_file.section_indexes.eh_frame) continue;
 

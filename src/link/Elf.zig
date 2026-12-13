@@ -82,7 +82,7 @@ plt_got: PltGotSection = .{},
 copy_rel: CopyRelSection = .{},
 /// .rela.plt section
 rela_plt: std.ArrayList(elf.Elf64.Rela) = .empty,
-/// SHT_GROUP sections
+/// SHT.GROUP sections
 /// Applies only to a relocatable.
 group_sections: std.ArrayList(GroupSection) = .empty,
 
@@ -518,7 +518,7 @@ fn detectAllocCollision(self: *Elf, start: u64, size: u64) !?u64 {
     }
 
     for (self.sections.items(.shdr)) |shdr| {
-        if (shdr.sh_type == elf.SHT_NOBITS) continue;
+        if (shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
         const increased_size = padToIdeal(shdr.sh_size);
         const test_end = shdr.sh_offset +| increased_size;
         if (start < test_end) {
@@ -571,7 +571,7 @@ pub fn growSection(self: *Elf, shdr_index: u32, needed_size: u64, min_alignment:
     const io = comp.io;
     const shdr = &self.sections.items(.shdr)[shdr_index];
 
-    if (shdr.sh_type != elf.SHT_NOBITS) {
+    if (shdr.sh_type != @backingInt(elf.SHT.NOBITS)) {
         const allocated_size = self.allocatedSize(shdr.sh_offset);
         log.debug("allocated size {x} of '{s}', needed size {x}", .{
             allocated_size,
@@ -898,7 +898,7 @@ fn flushInner(self: *Elf, arena: Allocator, tid: Zcu.PerThread.Id) !void {
             if (!atom_ptr.alive) continue;
             const out_shndx = atom_ptr.output_section_index;
             const shdr = &self.sections.items(.shdr)[out_shndx];
-            if (shdr.sh_type == elf.SHT_NOBITS) continue;
+            if (shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
             const code = try zo.codeAlloc(self, atom_index);
             defer gpa.free(code);
             const file_offset = atom_ptr.offset(self);
@@ -1393,17 +1393,17 @@ pub fn initOutputSection(self: *Elf, args: struct {
         break :blk args.name;
     };
     const @"type" = tt: {
-        if (self.getTarget().cpu.arch == .x86_64 and args.type == elf.SHT_X86_64_UNWIND)
-            break :tt elf.SHT_PROGBITS;
+        if (self.getTarget().cpu.arch == .x86_64 and args.type == @backingInt(elf.SHT.X86_64_UNWIND))
+            break :tt @backingInt(elf.SHT.PROGBITS);
         switch (args.type) {
-            elf.SHT_NULL => unreachable,
-            elf.SHT_PROGBITS => {
+            @backingInt(elf.SHT.NULL) => unreachable,
+            @backingInt(elf.SHT.PROGBITS) => {
                 if (mem.eql(u8, args.name, ".preinit_array") or mem.startsWith(u8, args.name, ".preinit_array."))
-                    break :tt elf.SHT_PREINIT_ARRAY;
+                    break :tt @backingInt(elf.SHT.PREINIT_ARRAY);
                 if (mem.eql(u8, args.name, ".init_array") or mem.startsWith(u8, args.name, ".init_array."))
-                    break :tt elf.SHT_INIT_ARRAY;
+                    break :tt @backingInt(elf.SHT.INIT_ARRAY);
                 if (mem.eql(u8, args.name, ".fini_array") or mem.startsWith(u8, args.name, ".fini_array."))
-                    break :tt elf.SHT_FINI_ARRAY;
+                    break :tt @backingInt(elf.SHT.FINI_ARRAY);
                 break :tt args.type;
             },
             else => break :tt args.type,
@@ -1415,7 +1415,7 @@ pub fn initOutputSection(self: *Elf, args: struct {
             flags &= ~@as(u64, elf.SHF_COMPRESSED | elf.SHF_GROUP | elf.SHF_GNU_RETAIN);
         }
         break :blk switch (@"type") {
-            elf.SHT_INIT_ARRAY, elf.SHT_FINI_ARRAY => flags | elf.SHF_WRITE,
+            @backingInt(elf.SHT.INIT_ARRAY), @backingInt(elf.SHT.FINI_ARRAY) => flags | elf.SHF_WRITE,
             else => flags,
         };
     };
@@ -1733,7 +1733,7 @@ fn checkDuplicates(self: *Elf) !void {
 pub fn addCommentString(self: *Elf) !void {
     const gpa = self.base.comp.gpa;
     if (self.comment_merge_section_index != null) return;
-    const msec_index = try self.getOrCreateMergeSection(".comment", elf.SHF_MERGE | elf.SHF_STRINGS, elf.SHT_PROGBITS);
+    const msec_index = try self.getOrCreateMergeSection(".comment", elf.SHF_MERGE | elf.SHF_STRINGS, @backingInt(elf.SHT.PROGBITS));
     const msec = self.mergeSection(msec_index);
     const res = try msec.insertZ(gpa, "zig " ++ builtin.zig_version_string);
     if (res.found_existing) return;
@@ -1867,9 +1867,9 @@ fn initSyntheticSections(self: *Elf) !void {
             self.section_indexes.eh_frame = self.sectionByName(".eh_frame") orelse try self.addSection(.{
                 .name = try self.insertShString(".eh_frame"),
                 .type = if (target.cpu.arch == .x86_64)
-                    elf.SHT_X86_64_UNWIND
+                    @backingInt(elf.SHT.X86_64_UNWIND)
                 else
-                    elf.SHT_PROGBITS,
+                    @backingInt(elf.SHT.PROGBITS),
                 .flags = elf.SHF_ALLOC,
                 .addralign = ptr_size,
             });
@@ -1877,7 +1877,7 @@ fn initSyntheticSections(self: *Elf) !void {
         if (comp.link_eh_frame_hdr and self.section_indexes.eh_frame_hdr == null) {
             self.section_indexes.eh_frame_hdr = try self.addSection(.{
                 .name = try self.insertShString(".eh_frame_hdr"),
-                .type = elf.SHT_PROGBITS,
+                .type = @backingInt(elf.SHT.PROGBITS),
                 .flags = elf.SHF_ALLOC,
                 .addralign = 4,
             });
@@ -1887,7 +1887,7 @@ fn initSyntheticSections(self: *Elf) !void {
     if (self.got.entries.items.len > 0 and self.section_indexes.got == null) {
         self.section_indexes.got = try self.addSection(.{
             .name = try self.insertShString(".got"),
-            .type = elf.SHT_PROGBITS,
+            .type = @backingInt(elf.SHT.PROGBITS),
             .flags = elf.SHF_ALLOC | elf.SHF_WRITE,
             .addralign = ptr_size,
         });
@@ -1897,7 +1897,7 @@ fn initSyntheticSections(self: *Elf) !void {
         if (self.section_indexes.got_plt == null) {
             self.section_indexes.got_plt = try self.addSection(.{
                 .name = try self.insertShString(".got.plt"),
-                .type = elf.SHT_PROGBITS,
+                .type = @backingInt(elf.SHT.PROGBITS),
                 .flags = elf.SHF_ALLOC | elf.SHF_WRITE,
                 .addralign = @alignOf(u64),
             });
@@ -1920,7 +1920,7 @@ fn initSyntheticSections(self: *Elf) !void {
     if (needs_rela_dyn and self.section_indexes.rela_dyn == null) {
         self.section_indexes.rela_dyn = try self.addSection(.{
             .name = try self.insertShString(".rela.dyn"),
-            .type = elf.SHT_RELA,
+            .type = @backingInt(elf.SHT.RELA),
             .flags = elf.SHF_ALLOC,
             .addralign = @alignOf(elf.Elf64.Rela),
             .entsize = @sizeOf(elf.Elf64.Rela),
@@ -1931,7 +1931,7 @@ fn initSyntheticSections(self: *Elf) !void {
         if (self.section_indexes.plt == null) {
             self.section_indexes.plt = try self.addSection(.{
                 .name = try self.insertShString(".plt"),
-                .type = elf.SHT_PROGBITS,
+                .type = @backingInt(elf.SHT.PROGBITS),
                 .flags = elf.SHF_ALLOC | elf.SHF_EXECINSTR,
                 .addralign = 16,
             });
@@ -1939,7 +1939,7 @@ fn initSyntheticSections(self: *Elf) !void {
         if (self.section_indexes.rela_plt == null) {
             self.section_indexes.rela_plt = try self.addSection(.{
                 .name = try self.insertShString(".rela.plt"),
-                .type = elf.SHT_RELA,
+                .type = @backingInt(elf.SHT.RELA),
                 .flags = elf.SHF_ALLOC,
                 .addralign = @alignOf(elf.Elf64.Rela),
                 .entsize = @sizeOf(elf.Elf64.Rela),
@@ -1950,7 +1950,7 @@ fn initSyntheticSections(self: *Elf) !void {
     if (self.plt_got.symbols.items.len > 0 and self.section_indexes.plt_got == null) {
         self.section_indexes.plt_got = try self.addSection(.{
             .name = try self.insertShString(".plt.got"),
-            .type = elf.SHT_PROGBITS,
+            .type = @backingInt(elf.SHT.PROGBITS),
             .flags = elf.SHF_ALLOC | elf.SHF_EXECINSTR,
             .addralign = 16,
         });
@@ -1959,7 +1959,7 @@ fn initSyntheticSections(self: *Elf) !void {
     if (self.copy_rel.symbols.items.len > 0 and self.section_indexes.copy_rel == null) {
         self.section_indexes.copy_rel = try self.addSection(.{
             .name = try self.insertShString(".copyrel"),
-            .type = elf.SHT_NOBITS,
+            .type = @backingInt(elf.SHT.NOBITS),
             .flags = elf.SHF_ALLOC | elf.SHF_WRITE,
         });
     }
@@ -1975,7 +1975,7 @@ fn initSyntheticSections(self: *Elf) !void {
     } and self.section_indexes.interp == null) {
         self.section_indexes.interp = try self.addSection(.{
             .name = try self.insertShString(".interp"),
-            .type = elf.SHT_PROGBITS,
+            .type = @backingInt(elf.SHT.PROGBITS),
             .flags = elf.SHF_ALLOC,
             .addralign = 1,
         });
@@ -1986,7 +1986,7 @@ fn initSyntheticSections(self: *Elf) !void {
             self.section_indexes.dynstrtab = try self.addSection(.{
                 .name = try self.insertShString(".dynstr"),
                 .flags = elf.SHF_ALLOC,
-                .type = elf.SHT_STRTAB,
+                .type = @backingInt(elf.SHT.STRTAB),
                 .entsize = 1,
                 .addralign = 1,
             });
@@ -1995,7 +1995,7 @@ fn initSyntheticSections(self: *Elf) !void {
             self.section_indexes.dynamic = try self.addSection(.{
                 .name = try self.insertShString(".dynamic"),
                 .flags = elf.SHF_ALLOC | elf.SHF_WRITE,
-                .type = elf.SHT_DYNAMIC,
+                .type = @backingInt(elf.SHT.DYNAMIC),
                 .entsize = @sizeOf(elf.Elf64.Dyn),
                 .addralign = @alignOf(elf.Elf64.Dyn),
             });
@@ -2004,7 +2004,7 @@ fn initSyntheticSections(self: *Elf) !void {
             self.section_indexes.dynsymtab = try self.addSection(.{
                 .name = try self.insertShString(".dynsym"),
                 .flags = elf.SHF_ALLOC,
-                .type = elf.SHT_DYNSYM,
+                .type = @backingInt(elf.SHT.DYNSYM),
                 .addralign = @alignOf(elf.Elf64_Sym),
                 .entsize = @sizeOf(elf.Elf64_Sym),
                 .info = 1,
@@ -2014,7 +2014,7 @@ fn initSyntheticSections(self: *Elf) !void {
             self.section_indexes.hash = try self.addSection(.{
                 .name = try self.insertShString(".hash"),
                 .flags = elf.SHF_ALLOC,
-                .type = elf.SHT_HASH,
+                .type = @backingInt(elf.SHT.HASH),
                 .addralign = 4,
                 .entsize = 4,
             });
@@ -2023,7 +2023,7 @@ fn initSyntheticSections(self: *Elf) !void {
             self.section_indexes.gnu_hash = try self.addSection(.{
                 .name = try self.insertShString(".gnu.hash"),
                 .flags = elf.SHF_ALLOC,
-                .type = elf.SHT_GNU_HASH,
+                .type = @backingInt(elf.SHT.GNU_HASH),
                 .addralign = 8,
             });
         }
@@ -2037,7 +2037,7 @@ fn initSyntheticSections(self: *Elf) !void {
                 self.section_indexes.versym = try self.addSection(.{
                     .name = try self.insertShString(".gnu.version"),
                     .flags = elf.SHF_ALLOC,
-                    .type = elf.SHT_GNU_VERSYM,
+                    .type = @backingInt(elf.SHT.GNU_VERSYM),
                     .addralign = @alignOf(elf.Versym),
                     .entsize = @sizeOf(elf.Versym),
                 });
@@ -2046,7 +2046,7 @@ fn initSyntheticSections(self: *Elf) !void {
                 self.section_indexes.verneed = try self.addSection(.{
                     .name = try self.insertShString(".gnu.version_r"),
                     .flags = elf.SHF_ALLOC,
-                    .type = elf.SHT_GNU_VERNEED,
+                    .type = @backingInt(elf.SHT.GNU_VERNEED),
                     .addralign = @alignOf(elf.Verneed),
                 });
             }
@@ -2065,7 +2065,7 @@ pub fn initSymtab(self: *Elf) !void {
     if (self.section_indexes.symtab == null) {
         self.section_indexes.symtab = try self.addSection(.{
             .name = try self.insertShString(".symtab"),
-            .type = elf.SHT_SYMTAB,
+            .type = @backingInt(elf.SHT.SYMTAB),
             .addralign = if (small_ptr) @alignOf(elf.Elf32_Sym) else @alignOf(elf.Elf64_Sym),
             .entsize = if (small_ptr) @sizeOf(elf.Elf32_Sym) else @sizeOf(elf.Elf64_Sym),
         });
@@ -2073,7 +2073,7 @@ pub fn initSymtab(self: *Elf) !void {
     if (self.section_indexes.strtab == null) {
         self.section_indexes.strtab = try self.addSection(.{
             .name = try self.insertShString(".strtab"),
-            .type = elf.SHT_STRTAB,
+            .type = @backingInt(elf.SHT.STRTAB),
             .entsize = 1,
             .addralign = 1,
         });
@@ -2084,7 +2084,7 @@ pub fn initShStrtab(self: *Elf) !void {
     if (self.section_indexes.shstrtab == null) {
         self.section_indexes.shstrtab = try self.addSection(.{
             .name = try self.insertShString(".shstrtab"),
-            .type = elf.SHT_STRTAB,
+            .type = @backingInt(elf.SHT.STRTAB),
             .entsize = 1,
             .addralign = 1,
         });
@@ -2172,9 +2172,9 @@ fn sortInitFini(self: *Elf) !void {
         var is_init_fini = false;
         var is_ctor_dtor = false;
         switch (shdr.sh_type) {
-            elf.SHT_PREINIT_ARRAY,
-            elf.SHT_INIT_ARRAY,
-            elf.SHT_FINI_ARRAY,
+            @backingInt(elf.SHT.PREINIT_ARRAY),
+            @backingInt(elf.SHT.INIT_ARRAY),
+            @backingInt(elf.SHT.FINI_ARRAY),
             => is_init_fini = true,
             else => {
                 const name = self.getShString(shdr.sh_name);
@@ -2334,24 +2334,24 @@ fn shdrRank(shdr: elf.Elf64_Shdr, shstrtab: []const u8) u8 {
     const flags = shdr.sh_flags;
 
     switch (shdr.sh_type) {
-        elf.SHT_NULL => return 0,
-        elf.SHT_DYNSYM => return 2,
-        elf.SHT_HASH => return 3,
-        elf.SHT_GNU_HASH => return 3,
-        elf.SHT_GNU_VERSYM => return 4,
-        elf.SHT_GNU_VERDEF => return 4,
-        elf.SHT_GNU_VERNEED => return 4,
+        @backingInt(elf.SHT.NULL) => return 0,
+        @backingInt(elf.SHT.DYNSYM) => return 2,
+        @backingInt(elf.SHT.HASH) => return 3,
+        @backingInt(elf.SHT.GNU_HASH) => return 3,
+        @backingInt(elf.SHT.GNU_VERSYM) => return 4,
+        @backingInt(elf.SHT.GNU_VERDEF) => return 4,
+        @backingInt(elf.SHT.GNU_VERNEED) => return 4,
 
-        elf.SHT_PREINIT_ARRAY,
-        elf.SHT_INIT_ARRAY,
-        elf.SHT_FINI_ARRAY,
+        @backingInt(elf.SHT.PREINIT_ARRAY),
+        @backingInt(elf.SHT.INIT_ARRAY),
+        @backingInt(elf.SHT.FINI_ARRAY),
         => return 0xf1,
 
-        elf.SHT_DYNAMIC => return 0xf2,
+        @backingInt(elf.SHT.DYNAMIC) => return 0xf2,
 
-        elf.SHT_RELA, elf.SHT_GROUP => return 0xf,
+        @backingInt(elf.SHT.RELA), @backingInt(elf.SHT.GROUP) => return 0xf,
 
-        elf.SHT_PROGBITS => if (flags & elf.SHF_ALLOC != 0) {
+        @backingInt(elf.SHT.PROGBITS) => if (flags & elf.SHF_ALLOC != 0) {
             if (flags & elf.SHF_EXECINSTR != 0) {
                 return 0xf0;
             } else if (flags & elf.SHF_WRITE != 0) {
@@ -2370,11 +2370,11 @@ fn shdrRank(shdr: elf.Elf64_Shdr, shstrtab: []const u8) u8 {
                 return 0xf8;
             }
         },
-        elf.SHT_X86_64_UNWIND => return 0xe1,
+        @backingInt(elf.SHT.X86_64_UNWIND) => return 0xe1,
 
-        elf.SHT_NOBITS => return if (flags & elf.SHF_TLS != 0) 0xf4 else 0xf6,
-        elf.SHT_SYMTAB => return 0xf9,
-        elf.SHT_STRTAB => return if (mem.eql(u8, name, ".dynstr")) 0x4 else 0xfa,
+        @backingInt(elf.SHT.NOBITS) => return if (flags & elf.SHF_TLS != 0) 0xf4 else 0xf6,
+        @backingInt(elf.SHT.SYMTAB) => return 0xf9,
+        @backingInt(elf.SHT.STRTAB) => return if (mem.eql(u8, name, ".dynstr")) 0x4 else 0xfa,
         else => return 0xff,
     }
 }
@@ -2452,7 +2452,7 @@ pub fn sortShdrs(
         for (atom_list.atoms.keys()) |ref| {
             fileLookup(files, ref.file, zig_object_ptr).?.atom(ref.index).?.output_section_index = atom_list.output_section_index;
         }
-        if (shdr.sh_type == elf.SHT_RELA) {
+        if (shdr.sh_type == @backingInt(elf.SHT.RELA)) {
             shdr.sh_link = section_indexes.symtab.?;
             shdr.sh_info = backlinks[shdr.sh_info];
         }
@@ -2656,7 +2656,7 @@ fn getMaxNumberOfPhdrs() u64 {
 
 fn addLoadPhdrs(self: *Elf) error{OutOfMemory}!void {
     for (self.sections.items(.shdr)) |shdr| {
-        if (shdr.sh_type == elf.SHT_NULL) continue;
+        if (shdr.sh_type == @backingInt(elf.SHT.NULL)) continue;
         if (shdr.sh_flags & elf.SHF_ALLOC == 0) continue;
         const flags = shdrToPhdrFlags(shdr.sh_flags);
         if (self.getPhdr(.{ .flags = flags, .type = @backingInt(elf.PT.LOAD) }) == .none) {
@@ -2725,7 +2725,7 @@ pub fn allocateAllocSections(self: *Elf) !void {
     const slice = self.sections.slice();
     var alignment = Align{};
     for (slice.items(.shdr), 0..) |shdr, i| {
-        if (shdr.sh_type == elf.SHT_NULL) continue;
+        if (shdr.sh_type == @backingInt(elf.SHT.NULL)) continue;
         if (shdr.sh_flags & elf.SHF_TLS == 0) continue;
         if (alignment.first_tls_index == null) alignment.first_tls_index = i;
         alignment.tls_start_align = @max(alignment.tls_start_align, shdr.sh_addralign);
@@ -2750,7 +2750,7 @@ pub fn allocateAllocSections(self: *Elf) !void {
     };
 
     for (slice.items(.shdr), 0..) |shdr, shndx| {
-        if (shdr.sh_type == elf.SHT_NULL) continue;
+        if (shdr.sh_type == @backingInt(elf.SHT.NULL)) continue;
         if (shdr.sh_flags & elf.SHF_ALLOC == 0) continue;
         const flags = shdrToPhdrFlags(shdr.sh_flags);
         try covers[flags - 1].append(gpa, @intCast(shndx));
@@ -2770,7 +2770,7 @@ pub fn allocateAllocSections(self: *Elf) !void {
         var @"align": u64 = self.page_size;
         for (cover.items) |shndx| {
             const shdr = slice.items(.shdr)[shndx];
-            if (shdr.sh_type == elf.SHT_NOBITS and shdr.sh_flags & elf.SHF_TLS != 0) continue;
+            if (shdr.sh_type == @backingInt(elf.SHT.NOBITS) and shdr.sh_flags & elf.SHF_TLS != 0) continue;
             @"align" = @max(@"align", shdr.sh_addralign);
         }
 
@@ -2782,7 +2782,7 @@ pub fn allocateAllocSections(self: *Elf) !void {
         while (i < cover.items.len) : (i += 1) {
             const shndx = cover.items[i];
             const shdr = &slice.items(.shdr)[shndx];
-            if (shdr.sh_type == elf.SHT_NOBITS and shdr.sh_flags & elf.SHF_TLS != 0) {
+            if (shdr.sh_type == @backingInt(elf.SHT.NOBITS) and shdr.sh_flags & elf.SHF_TLS != 0) {
                 // .tbss is a little special as it's used only by the loader meaning it doesn't
                 // need to be actually mmap'ed at runtime. We still need to correctly increment
                 // the addresses of every TLS zerofill section tho. Thus, we hack it so that
@@ -2797,7 +2797,7 @@ pub fn allocateAllocSections(self: *Elf) !void {
                 // ...
                 var tbss_addr = addr;
                 while (i < cover.items.len and
-                    slice.items(.shdr)[cover.items[i]].sh_type == elf.SHT_NOBITS and
+                    slice.items(.shdr)[cover.items[i]].sh_type == @backingInt(elf.SHT.NOBITS) and
                     slice.items(.shdr)[cover.items[i]].sh_flags & elf.SHF_TLS != 0) : (i += 1)
                 {
                     const tbss_shndx = cover.items[i];
@@ -2813,7 +2813,7 @@ pub fn allocateAllocSections(self: *Elf) !void {
             const padding = next - addr;
             addr = next;
             shdr.sh_addr = addr;
-            if (shdr.sh_type != elf.SHT_NOBITS) {
+            if (shdr.sh_type != @backingInt(elf.SHT.NOBITS)) {
                 filesz += padding + shdr.sh_size;
             }
             memsz += padding + shdr.sh_size;
@@ -2835,7 +2835,7 @@ pub fn allocateAllocSections(self: *Elf) !void {
             for (cover.items) |shndx| {
                 const shdr = &slice.items(.shdr)[shndx];
                 slice.items(.phndx)[shndx] = phndx.toOptional();
-                if (shdr.sh_type == elf.SHT_NOBITS) {
+                if (shdr.sh_type == @backingInt(elf.SHT.NOBITS)) {
                     shdr.sh_offset = 0;
                     continue;
                 }
@@ -2871,7 +2871,7 @@ pub fn allocateAllocSections(self: *Elf) !void {
 /// Allocates non-alloc sections (debug info, symtabs, etc.).
 pub fn allocateNonAllocSections(self: *Elf) !void {
     for (self.sections.items(.shdr), 0..) |*shdr, shndx| {
-        if (shdr.sh_type == elf.SHT_NULL) continue;
+        if (shdr.sh_type == @backingInt(elf.SHT.NULL)) continue;
         if (shdr.sh_flags & elf.SHF_ALLOC != 0) continue;
         const needed_size = shdr.sh_size;
         if (needed_size > self.allocatedSize(shdr.sh_offset)) {
@@ -2934,7 +2934,7 @@ fn allocateSpecialPhdrs(self: *Elf) void {
             phdr.@"align" = shdr.sh_addralign;
             shndx += 1;
             phdr.@"align" = @max(phdr.@"align", shdr.sh_addralign);
-            if (shdr.sh_type != elf.SHT_NOBITS) {
+            if (shdr.sh_type != @backingInt(elf.SHT.NOBITS)) {
                 phdr.filesz = shdr.sh_offset + shdr.sh_size - phdr.offset;
             }
             phdr.memsz = shdr.sh_addr + shdr.sh_size - phdr.vaddr;
@@ -2943,7 +2943,7 @@ fn allocateSpecialPhdrs(self: *Elf) void {
                 const next = shdrs[shndx];
                 if (next.sh_flags & elf.SHF_TLS == 0) break;
                 phdr.@"align" = @max(phdr.@"align", next.sh_addralign);
-                if (next.sh_type != elf.SHT_NOBITS) {
+                if (next.sh_type != @backingInt(elf.SHT.NOBITS)) {
                     phdr.filesz = next.sh_offset + next.sh_size - phdr.offset;
                 }
                 phdr.memsz = next.sh_addr + next.sh_size - phdr.vaddr;
@@ -2967,7 +2967,7 @@ fn writeAtoms(self: *Elf) !void {
     const slice = self.sections.slice();
     var has_reloc_errors = false;
     for (slice.items(.shdr), slice.items(.atom_list_2)) |shdr, atom_list| {
-        if (shdr.sh_type == elf.SHT_NOBITS) continue;
+        if (shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
         if (atom_list.atoms.keys().len == 0) continue;
         atom_list.write(&buffer, &undefs, self) catch |err| switch (err) {
             error.UnsupportedCpuArch => {
@@ -3265,7 +3265,7 @@ pub fn writeSymtab(self: *Elf) !void {
         out_sym.* = .{
             .st_name = 0,
             .st_value = shdr.sh_addr,
-            .st_info = if (shdr.sh_type == elf.SHT_NULL) elf.STT_NOTYPE else elf.STT_SECTION,
+            .st_info = if (shdr.sh_type == @backingInt(elf.SHT.NULL)) elf.STT_NOTYPE else elf.STT_SECTION,
             .st_shndx = @intCast(shndx),
             .st_size = 0,
             .st_other = 0,
@@ -3441,7 +3441,7 @@ pub fn addRelaShdr(self: *Elf, name: u32, shndx: u32) !u32 {
     };
     return self.addSection(.{
         .name = name,
-        .type = elf.SHT_RELA,
+        .type = @backingInt(elf.SHT.RELA),
         .flags = elf.SHF_INFO_LINK,
         .entsize = entsize,
         .info = shndx,
@@ -3451,7 +3451,7 @@ pub fn addRelaShdr(self: *Elf, name: u32, shndx: u32) !u32 {
 
 pub const AddSectionOpts = struct {
     name: u32 = 0,
-    type: u32 = elf.SHT_NULL,
+    type: u32 = @backingInt(elf.SHT.NULL),
     flags: u64 = 0,
     link: u32 = 0,
     info: u32 = 0,

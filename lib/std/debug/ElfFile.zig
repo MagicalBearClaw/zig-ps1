@@ -500,7 +500,7 @@ fn loadInner(
 
     var it = header.iterateSectionHeadersBuffer(mapped_file.memory);
     while (it.next() catch return error.TruncatedElfFile) |shdr| {
-        if (shdr.sh_type == elf.SHT_NULL or shdr.sh_type == elf.SHT_NOBITS) continue;
+        if (shdr.sh_type == @backingInt(elf.SHT.NULL) or shdr.sh_type == @backingInt(elf.SHT.NOBITS)) continue;
         if (shdr.sh_name > shstrtab.len) return error.TruncatedElfFile;
         const name = std.mem.sliceTo(shstrtab[@intCast(shdr.sh_name)..], 0);
 

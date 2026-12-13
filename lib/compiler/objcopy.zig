@@ -500,7 +500,7 @@ const BinaryElfOutput = struct {
     }
 
     fn sectionValidForOutput(shdr: anytype) bool {
-        return shdr.sh_type != elf.SHT_NOBITS and
+        return shdr.sh_type != @backingInt(elf.SHT.NOBITS) and
             ((shdr.sh_flags & elf.SHF_ALLOC) == elf.SHF_ALLOC);
     }
 
