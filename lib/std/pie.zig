@@ -404,11 +404,11 @@ pub fn relocate(phdrs: []const elf.ElfN.Phdr) void {
 
     const rel = sorted_dynv[@backingInt(elf.DT.REL)];
     if (rel != 0) {
-        const rels: []const elf.Rel = @ptrCast(@alignCast(
-            @as([*]align(@alignOf(elf.Rel)) const u8, @ptrFromInt(base_addr + rel))[0..sorted_dynv[@backingInt(elf.DT.RELSZ)]],
+        const rels: []const elf.ElfN.Rel = @ptrCast(@alignCast(
+            @as([*]align(@alignOf(elf.ElfN.Rel)) const u8, @ptrFromInt(base_addr + rel))[0..sorted_dynv[@backingInt(elf.DT.RELSZ)]],
         ));
         for (rels) |r| {
-            if (r.r_type() != R_RELATIVE) continue;
+            if (r.info.type != R_RELATIVE) continue;
             @as(*usize, @ptrFromInt(base_addr + r.offset)).* += base_addr;
         }
     }
