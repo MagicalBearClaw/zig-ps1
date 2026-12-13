@@ -92,7 +92,7 @@ pub fn init(self: *ZigObject, elf_file: *Elf, options: InitOptions) !void {
         const symbol_index = try self.newLocalSymbol(gpa, name_off);
         const sym = self.symbol(symbol_index);
         const esym = &self.symtab.items(.elf_sym)[sym.esym_index];
-        esym.st_info = elf.STT_FILE;
+        esym.st_info = @backingInt(elf.STT.FILE);
         esym.st_shndx = elf.SHN_ABS;
     }
 
@@ -845,7 +845,7 @@ pub fn updateSymtabSize(self: *ZigObject, elf_file: *Elf) !void {
         assert(name.len > 0);
         const esym = local.elfSym(elf_file);
         switch (esym.st_type()) {
-            elf.STT_SECTION, elf.STT_NOTYPE => continue,
+            @backingInt(elf.STT.SECTION), @backingInt(elf.STT.NOTYPE) => continue,
             else => {},
         }
         local.flags.output_symtab = true;
@@ -1101,7 +1101,7 @@ fn addSectionSymbol(self: *ZigObject, allocator: Allocator, name_off: u32, shndx
     const index = try self.newLocalSymbol(allocator, name_off);
     const sym = self.symbol(index);
     const esym = &self.symtab.items(.elf_sym)[sym.esym_index];
-    esym.st_info |= elf.STT_SECTION;
+    esym.st_info |= @backingInt(elf.STT.SECTION);
     // TODO create fake shdrs?
     // esym.st_shndx = shndx;
     sym.output_section_index = shndx;
@@ -1469,7 +1469,7 @@ fn updateTlv(
 
     sym.name_offset = name_offset;
     esym.st_name = name_offset;
-    esym.st_info = elf.STT_TLS;
+    esym.st_info = @backingInt(elf.STT.TLS);
     esym.st_size = code.len;
 
     atom_ptr.alignment = required_alignment;
@@ -1552,7 +1552,7 @@ pub fn updateFunc(
         const atom_ptr = self.atom(self.symbol(sym_index).ref.index).?;
         break :blk .{ atom_ptr.value, atom_ptr.alignment };
     };
-    try self.updateNavCode(elf_file, pt, func.owner_nav, sym_index, shndx, code, elf.STT_FUNC);
+    try self.updateNavCode(elf_file, pt, func.owner_nav, sym_index, shndx, code, @backingInt(elf.STT.FUNC));
     const new_rva, const new_alignment = blk: {
         const atom_ptr = self.atom(self.symbol(sym_index).ref.index).?;
         break :blk .{ atom_ptr.value, atom_ptr.alignment };
@@ -1594,7 +1594,7 @@ pub fn updateFunc(
             const tr_sym_index = try self.newSymbolWithAtom(gpa, name_off);
             const tr_sym = self.symbol(tr_sym_index);
             const tr_esym = &self.symtab.items(.elf_sym)[tr_sym.esym_index];
-            tr_esym.st_info |= elf.STT_OBJECT;
+            tr_esym.st_info |= @backingInt(elf.STT.OBJECT);
             tr_esym.st_size = tr_size;
             const tr_atom_ptr = tr_sym.atom(elf_file).?;
             tr_atom_ptr.value = old_rva;
@@ -1681,7 +1681,7 @@ pub fn updateNav(
         if (elf_file.sections.items(.shdr)[shndx].flags.shf.TLS)
             try self.updateTlv(elf_file, pt, nav_index, sym_index, shndx, code)
         else
-            try self.updateNavCode(elf_file, pt, nav_index, sym_index, shndx, code, elf.STT_OBJECT);
+            try self.updateNavCode(elf_file, pt, nav_index, sym_index, shndx, code, @backingInt(elf.STT.OBJECT));
 
         if (debug_wip_nav) |*wip_nav| self.dwarf.?.finishWipNav(pt, nav_index, wip_nav) catch |err| switch (err) {
             error.OutOfMemory, error.Canceled, error.AlreadyReported => |e| return e,
@@ -1771,7 +1771,7 @@ fn updateLazySymbol(
     local_sym.name_offset = name_str_index;
     const local_esym = &self.symtab.items(.elf_sym)[local_sym.esym_index];
     local_esym.st_name = name_str_index;
-    local_esym.st_info |= elf.STT_OBJECT;
+    local_esym.st_info |= @backingInt(elf.STT.OBJECT);
     local_esym.st_size = code.len;
     const atom_ptr = local_sym.atom(elf_file).?;
     atom_ptr.alive = true;
@@ -1820,7 +1820,7 @@ fn lowerConst(
 
     const local_sym = self.symbol(sym_index);
     const local_esym = &self.symtab.items(.elf_sym)[local_sym.esym_index];
-    local_esym.st_info |= elf.STT_OBJECT;
+    local_esym.st_info |= @backingInt(elf.STT.OBJECT);
     local_esym.st_size = code.len;
     const atom_ptr = local_sym.atom(elf_file).?;
     atom_ptr.alive = true;

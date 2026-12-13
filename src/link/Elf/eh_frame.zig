@@ -395,7 +395,7 @@ fn emitReloc(elf_file: *Elf, r_offset: u64, sym: *const Symbol, rel: elf.Elf64.R
     var r_addend = rel.addend;
     var r_sym: u32 = 0;
     switch (sym.type(elf_file)) {
-        elf.STT_SECTION => {
+        @backingInt(elf.STT.SECTION) => {
             r_addend += @intCast(sym.address(.{}, elf_file));
             r_sym = sym.outputShndx(elf_file).?;
         },

@@ -48,7 +48,7 @@ pub fn writeSymtab(thunk: Thunk, elf_file: *Elf) void {
         elf_file.strtab.appendAssumeCapacity(0);
         elf_file.symtab.items[ilocal] = .{
             .st_name = st_name,
-            .st_info = elf.STT_FUNC,
+            .st_info = @backingInt(elf.STT.FUNC),
             .st_other = 0,
             .st_shndx = @intCast(thunk.output_section_index),
             .st_value = @intCast(thunk.targetAddress(ref, elf_file)),

@@ -203,7 +203,7 @@ pub fn parseCommon(
         for (symtab) |sym| {
             const out_sym = self.symtab.addOneAssumeCapacity();
             out_sym.* = sym;
-            out_sym.st_name = if (sym.st_name == 0 and sym.st_type() == elf.STT_SECTION)
+            out_sym.st_name = if (sym.st_name == 0 and sym.st_type() == @backingInt(elf.STT.SECTION))
                 shdrs[sym.st_shndx].name
             else
                 sym.st_name + strtab_bias;
@@ -319,7 +319,7 @@ fn initAtoms(
                 }
                 const group_info_sym = self.symtab.items[shdr.info];
                 const group_signature = blk: {
-                    if (group_info_sym.st_name == 0 and group_info_sym.st_type() == elf.STT_SECTION) {
+                    if (group_info_sym.st_name == 0 and group_info_sym.st_type() == @backingInt(elf.STT.SECTION)) {
                         const sym_shdr = shdrs[group_info_sym.st_shndx];
                         break :blk sym_shdr.name;
                     }
@@ -618,7 +618,7 @@ pub fn scanRelocs(self: *Object, elf_file: *Elf, undefs: anytype) !void {
         for (cie.relocs(elf_file)) |rel| {
             const sym = elf_file.symbol(self.resolveSymbol(rel.info.sym, elf_file)).?;
             if (sym.flags.import) {
-                if (sym.type(elf_file) != elf.STT_FUNC)
+                if (sym.type(elf_file) != @backingInt(elf.STT.FUNC))
                     // TODO convert into an error
                     log.debug("{f}: {s}: CIE referencing external data reference", .{
                         self.fmtPath(), sym.name(elf_file),
@@ -947,7 +947,7 @@ pub fn resolveMergeSubsections(self: *Object, elf_file: *Elf) error{
         const relocs = self.relocs.items[extras.rel_index..][0..extras.rel_count];
         for (relocs) |*rel| {
             const esym = self.symtab.items[rel.info.sym];
-            if (esym.st_type() != elf.STT_SECTION) continue;
+            if (esym.st_type() != @backingInt(elf.STT.SECTION)) continue;
 
             const imsec_index = self.input_merge_sections_indexes.items[esym.st_shndx];
             const imsec = self.inputMergeSection(imsec_index) orelse continue;
@@ -991,7 +991,7 @@ pub fn convertCommonSymbols(self: *Object, elf_file: *Elf) !void {
         const comp = elf_file.base.comp;
         const gpa = comp.gpa;
 
-        const is_tls = sym.type(elf_file) == elf.STT_TLS;
+        const is_tls = sym.type(elf_file) == @backingInt(elf.STT.TLS);
         const name = if (is_tls) ".tls_common" else ".common";
         const name_offset = @as(u32, @intCast(self.strtab.items.len));
         try self.strtab.print(gpa, "{s}\x00", .{name});
@@ -1179,8 +1179,8 @@ pub fn updateSymtabSize(self: *Object, elf_file: *Elf) void {
         if (!isAlive(local, elf_file)) continue;
         const esym = local.elfSym(elf_file);
         switch (esym.st_type()) {
-            elf.STT_SECTION => continue,
-            elf.STT_NOTYPE => if (esym.st_shndx == elf.SHN_UNDEF) continue,
+            @backingInt(elf.STT.SECTION) => continue,
+            @backingInt(elf.STT.NOTYPE) => if (esym.st_shndx == elf.SHN_UNDEF) continue,
             else => {},
         }
         local.flags.output_symtab = true;

@@ -62,7 +62,7 @@ pub fn lookup(vername: []const u8, name: []const u8) usize {
     const hashtab = maybe_hashtab orelse return 0;
     if (maybe_verdef == null) maybe_versym = null;
 
-    const OK_TYPES = (1 << elf.STT_NOTYPE) | (1 << elf.STT_OBJECT) | (1 << elf.STT_FUNC) | (1 << elf.STT_COMMON);
+    const OK_TYPES = (1 << @backingInt(elf.STT.NOTYPE)) | (1 << @backingInt(elf.STT.OBJECT)) | (1 << @backingInt(elf.STT.FUNC)) | (1 << @backingInt(elf.STT.COMMON));
     const OK_BINDS = (1 << @backingInt(elf.STB.GLOBAL)) | (1 << @backingInt(elf.STB.WEAK)) | (1 << @backingInt(elf.STB.GNU_UNIQUE));
 
     var i: usize = 0;

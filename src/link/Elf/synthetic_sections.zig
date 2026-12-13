@@ -600,7 +600,7 @@ pub const GotSection = struct {
             const st_size: u64 = entry.len() * elf_file.archPtrWidthBytes();
             elf_file.symtab.items[ilocal] = .{
                 .st_name = st_name,
-                .st_info = elf.STT_OBJECT,
+                .st_info = @backingInt(elf.STT.OBJECT),
                 .st_other = 0,
                 .st_shndx = @intCast(elf_file.section_indexes.got.?),
                 .st_value = @intCast(st_value),
@@ -736,7 +736,7 @@ pub const PltSection = struct {
             elf_file.strtab.appendAssumeCapacity(0);
             elf_file.symtab.items[ilocal] = .{
                 .st_name = st_name,
-                .st_info = elf.STT_FUNC,
+                .st_info = @backingInt(elf.STT.FUNC),
                 .st_other = 0,
                 .st_shndx = @intCast(elf_file.section_indexes.plt.?),
                 .st_value = @intCast(sym.pltAddress(elf_file)),
@@ -940,7 +940,7 @@ pub const PltGotSection = struct {
             elf_file.strtab.appendAssumeCapacity(0);
             elf_file.symtab.items[ilocal] = .{
                 .st_name = st_name,
-                .st_info = elf.STT_FUNC,
+                .st_info = @backingInt(elf.STT.FUNC),
                 .st_other = 0,
                 .st_shndx = @intCast(elf_file.section_indexes.plt_got.?),
                 .st_value = @intCast(sym.pltGotAddress(elf_file)),

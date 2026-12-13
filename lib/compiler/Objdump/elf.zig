@@ -1939,7 +1939,7 @@ fn dumpSymbols(
                     }
                     break :kind .address;
                 } else null),
-                // For STT_OBJECT symbols, the symbol size is considered a part of the ABI (and will
+                // For STT.OBJECT symbols, the symbol size is considered a part of the ABI (and will
                 // not change due to codegen or linker decisions), so don't redact it in that case.
                 d.fmtIntField(symbol.size, switch (symbol.bind) {
                     .LOCAL => .size,

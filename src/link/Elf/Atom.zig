@@ -234,7 +234,7 @@ pub fn writeRelocs(self: Atom, elf_file: *Elf, out_relocs: *std.ArrayList(elf.El
         var r_addend = rel.addend;
         var r_sym: u32 = 0;
         switch (target.type(elf_file)) {
-            elf.STT_SECTION => {
+            @backingInt(elf.STT.SECTION) => {
                 r_addend += @intCast(target.address(.{}, elf_file));
                 r_sym = target.outputShndx(elf_file) orelse 0;
             },
@@ -512,7 +512,7 @@ fn outputType(elf_file: *Elf) u2 {
 fn dataType(symbol: *const Symbol, elf_file: *Elf) u2 {
     if (symbol.isAbs(elf_file)) return 0;
     if (!symbol.flags.import) return 1;
-    if (symbol.type(elf_file) != elf.STT_FUNC) return 2;
+    if (symbol.type(elf_file) != @backingInt(elf.STT.FUNC)) return 2;
     return 3;
 }
 

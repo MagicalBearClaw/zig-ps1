@@ -3115,7 +3115,7 @@ pub const R_AARCH64 = enum(u32) {
     P32_TLS_TPREL = 186,
     /// TLS Descriptor.
     P32_TLSDESC = 187,
-    /// STT_GNU_IFUNC relocation.
+    /// STT.GNU_IFUNC relocation.
     P32_IRELATIVE = 188,
     /// LP64 AArch64 relocs.
     /// Direct 64 bit.
@@ -3360,7 +3360,7 @@ pub const R_AARCH64 = enum(u32) {
     TLS_TPREL = 1030,
     /// TLS Descriptor.
     TLSDESC = 1031,
-    /// STT_GNU_IFUNC relocation.
+    /// STT.GNU_IFUNC relocation.
     IRELATIVE = 1032,
     _,
 };

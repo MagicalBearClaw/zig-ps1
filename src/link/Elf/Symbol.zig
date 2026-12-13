@@ -52,13 +52,13 @@ pub fn isLocal(symbol: Symbol, elf_file: *Elf) bool {
 }
 
 pub fn isIFunc(symbol: Symbol, elf_file: *Elf) bool {
-    return symbol.type(elf_file) == elf.STT_GNU_IFUNC;
+    return symbol.type(elf_file) == @backingInt(elf.STT.GNU_IFUNC);
 }
 
 pub fn @"type"(symbol: Symbol, elf_file: *Elf) u4 {
     const esym = symbol.elfSym(elf_file);
     const file_ptr = symbol.file(elf_file).?;
-    if (esym.st_type() == elf.STT_GNU_IFUNC and file_ptr == .shared_object) return elf.STT_FUNC;
+    if (esym.st_type() == @backingInt(elf.STT.GNU_IFUNC) and file_ptr == .shared_object) return @backingInt(elf.STT.FUNC);
     return esym.st_type();
 }
 
@@ -136,7 +136,7 @@ pub fn address(symbol: Symbol, opts: struct { plt: bool = true, trampoline: bool
                 if (mem.startsWith(u8, sym_name, "__EH_FRAME_BEGIN__") or
                     mem.startsWith(u8, sym_name, "__EH_FRAME_LIST__") or
                     mem.startsWith(u8, sym_name, ".eh_frame_seg") or
-                    symbol.elfSym(elf_file).st_type() == elf.STT_SECTION)
+                    symbol.elfSym(elf_file).st_type() == @backingInt(elf.STT.SECTION))
                 {
                     return @intCast(sh_addr);
                 }

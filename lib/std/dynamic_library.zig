@@ -434,7 +434,7 @@ pub const ElfDynLib = struct {
     pub fn lookupAddress(self: *const ElfDynLib, vername: []const u8, name: []const u8) ?usize {
         const maybe_versym = if (self.verdef == null) null else self.versym;
 
-        const OK_TYPES = (1 << elf.STT_NOTYPE) | (1 << elf.STT_OBJECT) | (1 << elf.STT_FUNC) | (1 << elf.STT_COMMON);
+        const OK_TYPES = (1 << @backingInt(elf.STT.NOTYPE)) | (1 << @backingInt(elf.STT.OBJECT)) | (1 << @backingInt(elf.STT.FUNC)) | (1 << @backingInt(elf.STT.COMMON));
         const OK_BINDS = (1 << @backingInt(elf.STB.GLOBAL)) | (1 << @backingInt(elf.STB.WEAK)) | (1 << @backingInt(elf.STB.GNU_UNIQUE));
 
         switch (self.hash_table) {

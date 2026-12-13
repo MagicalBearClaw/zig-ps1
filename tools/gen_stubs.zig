@@ -494,12 +494,12 @@ pub fn main(init: std.process.Init) !void {
         }
 
         switch (multi_sym.ty) {
-            elf.STT_NOTYPE => {},
-            elf.STT_FUNC => {
+            @backingInt(elf.STT.NOTYPE) => {},
+            @backingInt(elf.STT.FUNC) => {
                 try stdout.print(".type {s}, %function;\n", .{name});
                 // omitting the size is OK for functions
             },
-            elf.STT_OBJECT => {
+            @backingInt(elf.STT.OBJECT) => {
                 try stdout.print(".type {s}, %object;\n", .{name});
                 if (multi_sym.commonSize()) |size| {
                     try stdout.print(".size {s}, {d}\n", .{ name, size });
@@ -630,7 +630,7 @@ fn parseElf(parse: Parse, comptime is_64: bool, comptime endian: std.builtin.End
         }
 
         switch (ty) {
-            elf.STT_NOTYPE, elf.STT_FUNC, elf.STT_OBJECT => {},
+            @backingInt(elf.STT.NOTYPE), @backingInt(elf.STT.FUNC), @backingInt(elf.STT.OBJECT) => {},
             else => {
                 log.debug("{s}: skipping '{s}' due to it having type '{d}'", .{
                     @tagName(parse.arch), name, ty,
@@ -662,8 +662,8 @@ fn parseElf(parse: Parse, comptime is_64: bool, comptime endian: std.builtin.End
                 });
             }
             if (gop.value_ptr.ty != ty) blk: {
-                if (ty == elf.STT_NOTYPE) {
-                    log.warn("symbol '{s}' in arch {s} has type {d} but in arch {s} has type {d}. going with the one that is not STT_NOTYPE", .{
+                if (ty == @backingInt(elf.STT.NOTYPE)) {
+                    log.warn("symbol '{s}' in arch {s} has type {d} but in arch {s} has type {d}. going with the one that is not STT.NOTYPE", .{
                         name,
                         @tagName(parse.arch),
                         ty,
@@ -672,8 +672,8 @@ fn parseElf(parse: Parse, comptime is_64: bool, comptime endian: std.builtin.End
                     });
                     break :blk;
                 }
-                if (gop.value_ptr.ty == elf.STT_NOTYPE) {
-                    log.warn("symbol '{s}' in arch {s} has type {d} but in arch {s} has type {d}. going with the one that is not STT_NOTYPE", .{
+                if (gop.value_ptr.ty == @backingInt(elf.STT.NOTYPE)) {
+                    log.warn("symbol '{s}' in arch {s} has type {d} but in arch {s} has type {d}. going with the one that is not STT.NOTYPE", .{
                         name,
                         @tagName(parse.arch),
                         ty,

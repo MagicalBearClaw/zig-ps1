@@ -3265,7 +3265,7 @@ pub fn writeSymtab(self: *Elf) !void {
         out_sym.* = .{
             .st_name = 0,
             .st_value = shdr.addr,
-            .st_info = if (shdr.type == .NULL) elf.STT_NOTYPE else elf.STT_SECTION,
+            .st_info = if (shdr.type == .NULL) @backingInt(elf.STT.NOTYPE) else @backingInt(elf.STT.SECTION),
             .st_shndx = @intCast(shndx),
             .st_size = 0,
             .st_other = 0,
