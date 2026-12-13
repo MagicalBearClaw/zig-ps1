@@ -829,6 +829,10 @@ pub const Reference = struct {
     /// inline calls, which do not create actual references (since they happen in the caller's
     /// `AnalUnit`), but do show in the reference trace.
     inline_frame: InlineReferenceFrame.Index.Optional,
+    /// The module that contains the reference. Needed when determining if a reference to a
+    /// deprecated AnalUnit is allowed. If `null` it means the reference is coming from
+    /// compiler-generated references to `std.lang` types
+    module: ?*Module,
 };
 
 pub const InlineReferenceFrame = struct {
@@ -870,6 +874,9 @@ pub const TypeReference = struct {
     next: u32,
     /// The source location of the reference.
     src: LazySrcLoc,
+    /// The module that contains the reference. Needed when determining if a reference to a
+    /// deprecated `AnalUnit` is allowed.
+    module: *Module,
 };
 
 /// The container that structs, enums, unions, and opaques have.
@@ -4080,6 +4087,7 @@ pub fn addUnitReference(
     referenced_unit: AnalUnit,
     ref_src: LazySrcLoc,
     inline_frame: InlineReferenceFrame.Index.Optional,
+    module: ?*Module,
 ) Allocator.Error!void {
     const gpa = zcu.gpa;
 
@@ -4101,12 +4109,13 @@ pub fn addUnitReference(
         .next = if (gop.found_existing) gop.value_ptr.* else std.math.maxInt(u32),
         .src = ref_src,
         .inline_frame = inline_frame,
+        .module = module,
     };
 
     gop.value_ptr.* = @intCast(ref_idx);
 }
 
-pub fn addTypeReference(zcu: *Zcu, src_unit: AnalUnit, referenced_type: InternPool.Index, ref_src: LazySrcLoc) Allocator.Error!void {
+pub fn addTypeReference(zcu: *Zcu, src_unit: AnalUnit, referenced_type: InternPool.Index, ref_src: LazySrcLoc, module: *Module) Allocator.Error!void {
     const gpa = zcu.gpa;
 
     zcu.clearCachedResolvedReferences();
@@ -4126,6 +4135,7 @@ pub fn addTypeReference(zcu: *Zcu, src_unit: AnalUnit, referenced_type: InternPo
         .referenced = referenced_type,
         .next = if (gop.found_existing) gop.value_ptr.* else std.math.maxInt(u32),
         .src = ref_src,
+        .module = module,
     };
 
     gop.value_ptr.* = @intCast(ref_idx);
@@ -4412,6 +4422,10 @@ pub const ResolvedReference = struct {
     /// inline calls. For source locations further up the inline call stack, consult `inline_frame`.
     src: LazySrcLoc,
     inline_frame: InlineReferenceFrame.Index.Optional,
+    /// The module that contains the reference. Needed when determining if a reference to a
+    /// deprecated `AnalUnit` is allowed. If `null` it means the reference is coming from
+    /// compiler-generated references to `std.lang` types
+    module: ?*Module,
 };
 
 /// Returns a mapping from an `AnalUnit` to where it is referenced.
@@ -4597,6 +4611,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                         .referencer = unit,
                         .src = ref.src,
                         .inline_frame = ref.inline_frame,
+                        .module = ref.module,
                     };
                     try checkDeprecated(zcu, ref.referenced, referencer);
                     const gop = try units.getOrPut(gpa, ref.referenced);
@@ -4625,6 +4640,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                             .referencer = unit,
                             .src = ref.src,
                             .inline_frame = .none,
+                            .module = ref.module,
                         };
                     }
                     ref_idx = ref.next;
@@ -4640,7 +4656,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
 
 fn checkDeprecated(zcu: *Zcu, unit: AnalUnit, opt_rr: ?ResolvedReference) Allocator.Error!void {
     const rr = opt_rr orelse return;
-    const mod = rr.src.module;
+    const mod = rr.module orelse return;
     if (mod.allow_deprecated) return;
     const deprecated_src = zcu.deprecated_uses.get(unit) orelse return;
     try zcu.deprecated_messages.append(zcu.gpa, .{
