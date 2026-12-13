@@ -53,15 +53,15 @@ pub fn egcd(a: anytype, b: anytype) Egcd(@TypeOf(a, b)) {
     while (r1 != 0) {
         const q = @divTrunc(r0, r1);
 
-        const r_temp = r0 - q * r1;
+        const r_temp = r0 -% q *% r1;
         r0 = r1;
         r1 = r_temp;
 
-        const s_temp = s0 - q * s1;
+        const s_temp = s0 -% q *% s1;
         s0 = s1;
         s1 = s_temp;
 
-        const t_temp = t0 - q * t1;
+        const t_temp = t0 -% q *% t1;
         t0 = t1;
         t1 = t_temp;
     }
