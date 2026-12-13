@@ -516,7 +516,7 @@ fn newSymbol(self: *ZigObject, allocator: Allocator, name_off: u32, st_bind: u4)
 fn newLocalSymbol(self: *ZigObject, allocator: Allocator, name_off: u32) !Symbol.Index {
     try self.local_symbols.ensureUnusedCapacity(allocator, 1);
     const fake_index: Symbol.Index = @intCast(self.local_symbols.items.len);
-    const index = try self.newSymbol(allocator, name_off, elf.STB_LOCAL);
+    const index = try self.newSymbol(allocator, name_off, @backingInt(elf.STB.LOCAL));
     self.local_symbols.appendAssumeCapacity(index);
     return fake_index;
 }
@@ -525,7 +525,7 @@ fn newGlobalSymbol(self: *ZigObject, allocator: Allocator, name_off: u32) !Symbo
     try self.global_symbols.ensureUnusedCapacity(allocator, 1);
     try self.symbols_resolver.ensureUnusedCapacity(allocator, 1);
     const fake_index: Symbol.Index = @intCast(self.global_symbols.items.len);
-    const index = try self.newSymbol(allocator, name_off, elf.STB_GLOBAL);
+    const index = try self.newSymbol(allocator, name_off, @backingInt(elf.STB.GLOBAL));
     self.global_symbols.appendAssumeCapacity(index);
     self.symbols_resolver.addOneAssumeCapacity().* = 0;
     return fake_index | global_symbol_bit;
@@ -671,7 +671,7 @@ pub fn markLive(self: *ZigObject, elf_file: *Elf) void {
     for (self.global_symbols.items, 0..) |index, i| {
         const global = self.symbols.items[index];
         const esym = self.symtab.items(.elf_sym)[index];
-        if (esym.st_bind() == elf.STB_WEAK) continue;
+        if (esym.st_bind() == @backingInt(elf.STB.WEAK)) continue;
 
         const ref = self.resolveSymbol(@intCast(i | global_symbol_bit), elf_file);
         const sym = elf_file.symbol(ref) orelse continue;
@@ -718,7 +718,7 @@ pub fn checkDuplicates(self: *ZigObject, dupes: anytype, elf_file: *Elf) error{O
 
         if (self.index == ref_file.index() or
             esym.st_shndx == elf.SHN_UNDEF or
-            esym.st_bind() == elf.STB_WEAK or
+            esym.st_bind() == @backingInt(elf.STB.WEAK) or
             esym.st_shndx == elf.SHN_COMMON) continue;
 
         if (esym.st_shndx == SHN_ATOM) {
@@ -1910,8 +1910,8 @@ pub fn updateExports(
             }
         }
         const stb_bits: u8 = switch (exp.opts.linkage) {
-            .strong => elf.STB_GLOBAL,
-            .weak => elf.STB_WEAK,
+            .strong => @backingInt(elf.STB.GLOBAL),
+            .weak => @backingInt(elf.STB.WEAK),
         };
         const stt_bits: u8 = @as(u4, @truncate(esym.st_info));
         const name_off = try self.strtab.insert(gpa, exp_name);

@@ -47,7 +47,7 @@ pub fn outputShndx(symbol: Symbol, elf_file: *Elf) ?u32 {
 }
 
 pub fn isLocal(symbol: Symbol, elf_file: *Elf) bool {
-    if (elf_file.base.isRelocatable()) return symbol.elfSym(elf_file).st_bind() == elf.STB_LOCAL;
+    if (elf_file.base.isRelocatable()) return symbol.elfSym(elf_file).st_bind() == @backingInt(elf.STB.LOCAL);
     return !(symbol.flags.import or symbol.flags.@"export");
 }
 
@@ -285,8 +285,8 @@ pub fn setOutputSym(symbol: Symbol, elf_file: *Elf, out: *elf.Elf64_Sym) void {
     const st_type = symbol.type(elf_file);
     const st_bind: u8 = blk: {
         if (symbol.isLocal(elf_file)) break :blk 0;
-        if (symbol.flags.weak) break :blk elf.STB_WEAK;
-        if (file_ptr == .shared_object) break :blk elf.STB_GLOBAL;
+        if (symbol.flags.weak) break :blk @backingInt(elf.STB.WEAK);
+        if (file_ptr == .shared_object) break :blk @backingInt(elf.STB.GLOBAL);
         break :blk esym.st_bind();
     };
     const st_shndx: u16 = blk: {

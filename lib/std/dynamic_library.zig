@@ -435,7 +435,7 @@ pub const ElfDynLib = struct {
         const maybe_versym = if (self.verdef == null) null else self.versym;
 
         const OK_TYPES = (1 << elf.STT_NOTYPE) | (1 << elf.STT_OBJECT) | (1 << elf.STT_FUNC) | (1 << elf.STT_COMMON);
-        const OK_BINDS = (1 << elf.STB_GLOBAL) | (1 << elf.STB_WEAK) | (1 << elf.STB_GNU_UNIQUE);
+        const OK_BINDS = (1 << @backingInt(elf.STB.GLOBAL)) | (1 << @backingInt(elf.STB.WEAK)) | (1 << @backingInt(elf.STB.GNU_UNIQUE));
 
         switch (self.hash_table) {
             .dt_hash => |hashtab| {

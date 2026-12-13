@@ -595,7 +595,7 @@ fn reportUndefined(
     };
     const esym = sym.elfSym(elf_file);
     if (rel_esym.st_shndx == elf.SHN_UNDEF and
-        rel_esym.st_bind() == elf.STB_GLOBAL and
+        rel_esym.st_bind() == @backingInt(elf.STB.GLOBAL) and
         sym.esym_index > 0 and
         !sym.flags.import and
         esym.st_shndx == elf.SHN_UNDEF)

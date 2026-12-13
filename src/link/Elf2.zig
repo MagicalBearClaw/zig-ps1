@@ -4149,7 +4149,7 @@ fn addGlobalSymbol(elf: *Elf, opts: Symbol.Global.AddOptions) (error{
 
     const name_ref: Section.Merge.Entry.Ref(.strtab) = try .fromString(opts.name, elf);
 
-    // Create a symbol in a default state: SHN_UNDEF STB_WEAK STV_DEFAULT. After that we'll populate
+    // Create a symbol in a default state: SHN_UNDEF STB.WEAK STV_DEFAULT. After that we'll populate
     // the correct values using `mergeGlobalSymbolVisibility` and `setGlobalSymbolValue`.
     const sym_index: Symbol.Index = @fromBackingInt(@intCast(elf.symtab.items.len));
     elf.symtab.appendAssumeCapacity(.{
@@ -4900,7 +4900,7 @@ fn mergeGlobalSymbolVisibility(
 
     // We also need to deal with a concept I call "symbol demotion". If a symbol is `STV_HIDDEN` or
     // `STV_INTERNAL`, and we're emitting an ELF module (executable or shared object, as opposed to
-    // a relocatable), then the symbol should be "demoted" to binding `STB_LOCAL` in the output.
+    // a relocatable), then the symbol should be "demoted" to binding `STB.LOCAL` in the output.
     // TODO: after the latest batch of refactors, I'm unsure if this logic should be here anymore. I
     // think it should probably live in `updateGlobalDynamic` instead.
     const old_demoted: bool = switch (old_visibility) {
@@ -4921,9 +4921,9 @@ fn mergeGlobalSymbolVisibility(
         elf.moveDemotedGlobal(gsi);
     }
 }
-/// If a symbol which was STB_GLOBAL/STB_WEAK becomes STB_LOCAL (see `mergeGlobalSymbolVisibility`),
+/// If a symbol which was STB.GLOBAL/STB.WEAK becomes STB.LOCAL (see `mergeGlobalSymbolVisibility`),
 /// the symbol must be moved from the "globals" part of the symtab to the "locals" part, because ELF
-/// requires that all STB_LOCAL symbols in a symbol table appear before any global symbols.
+/// requires that all STB.LOCAL symbols in a symbol table appear before any global symbols.
 fn moveDemotedGlobal(elf: *Elf, gsi: Symbol.Global.Index) void {
     assert(elf.ehdrType() != .REL); // demotion only happens when emitting an ELF module
     const global_ptr = gsi.ptr(elf);
@@ -5080,7 +5080,7 @@ const Symbol = struct {
     const Global = struct {
         status: bitpack struct(u8) {
             /// We cannot reliably recover this information from the symbol table, because symbols
-            /// with visibility `STV_HIDDEN` are "demoted" to `STB_LOCAL` binding, yet we must still
+            /// with visibility `STV_HIDDEN` are "demoted" to `STB.LOCAL` binding, yet we must still
             /// consider them strong or weak for the purposes of the link.
             bind: Symbol.Global.Bind,
             is_common: bool,
@@ -5455,14 +5455,14 @@ const Symbol = struct {
     };
 
     /// A `Symbol.LocalIndex` is a raw index into the symtab like `Symbol.Index`, but it guarantees
-    /// that the symbol in question has STB_LOCAL binding, which guarantees that its symtab index is
+    /// that the symbol in question has STB.LOCAL binding, which guarantees that its symtab index is
     /// stable so can be stored long-term without needing to be updated
     ///
-    /// This is because symbols which have STB_LOCAL binding in the output file gain fixed symtab
+    /// This is because symbols which have STB.LOCAL binding in the output file gain fixed symtab
     /// indices, thanks to a combination of a few factors:
-    /// * We never remove STB_LOCAL symbols
-    /// * There is no symbol ordering requirement *within* the leading range of STB_LOCAL symbols
-    /// * A symbol visibility which demotes a global to STB_LOCAL binding can never be reverted by
+    /// * We never remove STB.LOCAL symbols
+    /// * There is no symbol ordering requirement *within* the leading range of STB.LOCAL symbols
+    /// * A symbol visibility which demotes a global to STB.LOCAL binding can never be reverted by
     ///   a subsequent operation (different visibilities resolve to the "strictest" one)
     const LocalIndex = enum(u32) {
         null = 0,
@@ -9670,7 +9670,7 @@ fn loadObject(
                             if (input_symbol.info.bind != .GLOBAL) {
                                 return diags.failParse(
                                     path,
-                                    "common symbol {q} must have bind STB_GLOBAL",
+                                    "common symbol {q} must have bind STB.GLOBAL",
                                     .{name},
                                 );
                             }
@@ -10224,7 +10224,7 @@ fn loadDso(
                     else => continue,
                     .GLOBAL, .WEAK, .GNU_UNIQUE => {},
                 }
-                // STV_HIDDEN/STV_INTERNAL symbols should be marked as STB_LOCAL and hence skipped
+                // STV_HIDDEN/STV_INTERNAL symbols should be marked as STB.LOCAL and hence skipped
                 // above, but we might as well double-check.
                 switch (sym.other.visibility) {
                     .HIDDEN, .INTERNAL => continue,

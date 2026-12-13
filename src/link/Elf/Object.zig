@@ -441,7 +441,7 @@ fn initSymbols(
         sym_ptr.esym_index = @intCast(i);
         sym_ptr.extra_index = self.addSymbolExtraAssumeCapacity(.{});
         sym_ptr.version_index = if (i >= first_global) default_sym_version else .LOCAL;
-        sym_ptr.flags.weak = sym.st_bind() == elf.STB_WEAK;
+        sym_ptr.flags.weak = sym.st_bind() == @backingInt(elf.STB.WEAK);
         if (sym.st_shndx != elf.SHN_ABS and sym.st_shndx != elf.SHN_COMMON) {
             sym_ptr.ref = .{ .index = self.atoms_indexes.items[sym.st_shndx], .file = self.index };
         }
@@ -712,7 +712,7 @@ pub fn markLive(self: *Object, elf_file: *Elf) void {
     for (0..self.globals().len) |i| {
         const esym_idx = first_global + i;
         const esym = self.symtab.items[esym_idx];
-        if (esym.st_bind() == elf.STB_WEAK) continue;
+        if (esym.st_bind() == @backingInt(elf.STB.WEAK)) continue;
 
         const ref = self.resolveSymbol(@intCast(esym_idx), elf_file);
         const sym = elf_file.symbol(ref) orelse continue;
@@ -772,7 +772,7 @@ pub fn checkDuplicates(self: *Object, dupes: anytype, elf_file: *Elf) error{OutO
 
         if (self.index == ref_file.index() or
             esym.st_shndx == elf.SHN_UNDEF or
-            esym.st_bind() == elf.STB_WEAK or
+            esym.st_bind() == @backingInt(elf.STB.WEAK) or
             esym.st_shndx == elf.SHN_COMMON) continue;
 
         if (esym.st_shndx != elf.SHN_ABS) {

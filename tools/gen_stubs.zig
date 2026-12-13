@@ -248,8 +248,8 @@ const MultiSym = struct {
             const arch: Arch = @fromBackingInt(@intCast(field_value));
             const arch_index = archIndex(arch);
             const binding: u4 = switch (arch.ptrSize()) {
-                4 => std.elf.STB_GLOBAL,
-                8 => std.elf.STB_WEAK,
+                4 => @backingInt(std.elf.STB.GLOBAL),
+                8 => @backingInt(std.elf.STB.WEAK),
                 else => unreachable,
             };
             if (ms.present[arch_index] and ms.binding[arch_index] != binding) {
@@ -263,7 +263,7 @@ const MultiSym = struct {
         inline for (@typeInfo(Arch).@"enum".field_values) |field_value| {
             const arch: Arch = @fromBackingInt(@intCast(field_value));
             const arch_index = archIndex(arch);
-            const binding: u4 = if (arch.isTime32()) std.elf.STB_GLOBAL else std.elf.STB_WEAK;
+            const binding: u4 = if (arch.isTime32()) @backingInt(std.elf.STB.GLOBAL) else @backingInt(std.elf.STB.WEAK);
             if (ms.present[arch_index] and ms.binding[arch_index] != binding) {
                 return false;
             }
@@ -473,10 +473,10 @@ pub fn main(init: std.process.Init) !void {
 
         if (multi_sym.commonBinding()) |binding| {
             switch (binding) {
-                elf.STB_GLOBAL => {
+                @backingInt(elf.STB.GLOBAL) => {
                     try stdout.print(".globl {s}\n", .{name});
                 },
-                elf.STB_WEAK => {
+                @backingInt(elf.STB.WEAK) => {
                     try stdout.print(".weak {s}\n", .{name});
                 },
                 else => unreachable,
@@ -620,7 +620,7 @@ fn parseElf(parse: Parse, comptime is_64: bool, comptime endian: std.builtin.End
         }
 
         switch (binding) {
-            elf.STB_GLOBAL, elf.STB_WEAK => {},
+            @backingInt(elf.STB.GLOBAL), @backingInt(elf.STB.WEAK) => {},
             else => {
                 log.debug("{s}: skipping '{s}' due to it having binding '{d}'", .{
                     @tagName(parse.arch), name, binding,

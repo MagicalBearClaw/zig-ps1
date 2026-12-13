@@ -367,7 +367,7 @@ pub fn markLive(self: *SharedObject, elf_file: *Elf) void {
         const sym = elf_file.symbol(ref) orelse continue;
         const file = sym.file(elf_file).?;
         const should_drop = switch (file) {
-            .shared_object => |sh| !sh.needed and esym.st_bind() == elf.STB_WEAK,
+            .shared_object => |sh| !sh.needed and esym.st_bind() == @backingInt(elf.STB.WEAK),
             else => false,
         };
         if (!should_drop and !file.isAlive()) {

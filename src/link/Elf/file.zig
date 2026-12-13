@@ -60,11 +60,11 @@ pub const File = union(enum) {
         const base: u3 = blk: {
             if (sym.st_shndx == elf.SHN_COMMON) break :blk if (in_archive) 6 else 5;
             if (file == .shared_object or in_archive) break :blk switch (sym.st_bind()) {
-                elf.STB_GLOBAL => 3,
+                @backingInt(elf.STB.GLOBAL) => 3,
                 else => 4,
             };
             break :blk switch (sym.st_bind()) {
-                elf.STB_GLOBAL => 1,
+                @backingInt(elf.STB.GLOBAL) => 1,
                 else => 2,
             };
         };
