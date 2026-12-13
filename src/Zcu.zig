@@ -247,6 +247,10 @@ failed_analysis: std.array_hash_map.Auto(AnalUnit, *ErrorMsg),
 /// Tracks all sites that `@deprecated` is encountered. Module configuration and reference
 /// information is used to determine what set of compilation errors are emitted.
 deprecated_uses: std.array_hash_map.Auto(AnalUnit, LazySrcLoc),
+/// Error messages due to `@deprecated` that have already been checked as occurring in a `Module`
+/// that has `-fno-allow-deprecated` set. Populated by `resolveReferencesInner`, cleared by
+/// `clearCachedResolvedReferences`.
+deprecated_messages: std.ArrayList(DeprecatedMessage),
 /// This `AnalUnit` failed semantic analysis because it required analysis of another `AnalUnit` which itself failed.
 transitive_failed_analysis: std.array_hash_map.Auto(
     AnalUnit,
@@ -354,6 +358,11 @@ generation: u32,
 
 /// Only accessed from the Sema thread.
 anon_name_counter: u32,
+
+const DeprecatedMessage = struct {
+    src_loc: LazySrcLoc,
+    reference_trace_root: AnalUnit,
+};
 
 pub const DependencyReason = struct {
     src: LazySrcLoc,
@@ -4125,6 +4134,7 @@ pub fn addTypeReference(zcu: *Zcu, src_unit: AnalUnit, referenced_type: InternPo
 fn clearCachedResolvedReferences(zcu: *Zcu) void {
     if (zcu.resolved_references) |*r| r.deinit(zcu.gpa);
     zcu.resolved_references = null;
+    zcu.deprecated_messages.clearRetainingCapacity();
 }
 
 pub fn errorSetBits(zcu: *const Zcu) u16 {
@@ -4423,6 +4433,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
     const comp = zcu.comp;
     const ip = &zcu.intern_pool;
 
+    assert(zcu.deprecated_messages.items.len == 0);
     var units: std.array_hash_map.Auto(AnalUnit, ?ResolvedReference) = .empty;
     var types: std.array_hash_map.Auto(InternPool.Index, ?ResolvedReference) = .empty;
     defer {
@@ -4457,6 +4468,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
             for (zcu.namespacePtr(ns).comptime_decls.items) |cu| {
                 // `comptime` decls are always analyzed.
                 const unit: AnalUnit = .wrap(.{ .@"comptime" = cu });
+                try checkDeprecated(zcu, unit, referencer);
                 const gop = try units.getOrPut(gpa, unit);
                 if (!gop.found_existing) {
                     refs_log.debug("type {qf}: ref comptime %{}", .{
@@ -4491,7 +4503,9 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                 };
                 if (want_analysis) {
                     {
-                        const gop = try units.getOrPut(gpa, .wrap(.{ .nav_val = nav_id }));
+                        const unit: AnalUnit = .wrap(.{ .nav_val = nav_id });
+                        try checkDeprecated(zcu, unit, referencer);
+                        const gop = try units.getOrPut(gpa, unit);
                         if (!gop.found_existing) {
                             refs_log.debug("type {qf}: ref test %{}", .{
                                 Type.fromInterned(ty).containerTypeName(ip).fqn.fmt(ip),
@@ -4502,7 +4516,9 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                     }
                     // Non-fatal AstGen errors could mean this test decl failed
                     if (nav.resolved != null and nav.resolved.?.value != .none) {
-                        const gop = try units.getOrPut(gpa, .wrap(.{ .func = nav.resolved.?.value }));
+                        const unit: AnalUnit = .wrap(.{ .func = nav.resolved.?.value });
+                        try checkDeprecated(zcu, unit, referencer);
+                        const gop = try units.getOrPut(gpa, unit);
                         if (!gop.found_existing) gop.value_ptr.* = referencer;
                     }
                 }
@@ -4514,6 +4530,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                 const decl = file.zir.?.getDeclaration(inst_info.inst);
                 if (decl.linkage == .@"export") {
                     const unit: AnalUnit = .wrap(.{ .nav_val = nav });
+                    try checkDeprecated(zcu, unit, referencer);
                     const gop = try units.getOrPut(gpa, unit);
                     if (!gop.found_existing) {
                         refs_log.debug("type {qf}: ref named %{}", .{
@@ -4531,6 +4548,7 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                 const decl = file.zir.?.getDeclaration(inst_info.inst);
                 if (decl.linkage == .@"export") {
                     const unit: AnalUnit = .wrap(.{ .nav_val = nav });
+                    try checkDeprecated(zcu, unit, referencer);
                     const gop = try units.getOrPut(gpa, unit);
                     if (!gop.found_existing) {
                         refs_log.debug("type {qf}: ref named %{}", .{
@@ -4561,9 +4579,11 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                     },
                     .@"comptime", .func, .memoized_state => break :queue_paired,
                 });
+                const referencer = units.values()[unit_idx - 1];
+                try checkDeprecated(zcu, other, referencer);
                 const gop = try units.getOrPut(gpa, other);
                 if (gop.found_existing) break :queue_paired;
-                gop.value_ptr.* = units.values()[unit_idx - 1]; // same reference location
+                gop.value_ptr.* = referencer; // same reference location
             }
 
             refs_log.debug("handle unit {qf}", .{zcu.fmtAnalUnit(unit)});
@@ -4573,17 +4593,19 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                 var ref_idx = first_ref_idx;
                 while (ref_idx != std.math.maxInt(u32)) {
                     const ref = zcu.all_references.items[ref_idx];
+                    const referencer: ResolvedReference = .{
+                        .referencer = unit,
+                        .src = ref.src,
+                        .inline_frame = ref.inline_frame,
+                    };
+                    try checkDeprecated(zcu, ref.referenced, referencer);
                     const gop = try units.getOrPut(gpa, ref.referenced);
                     if (!gop.found_existing) {
                         refs_log.debug("unit {qf}: ref unit {qf}", .{
                             zcu.fmtAnalUnit(unit),
                             zcu.fmtAnalUnit(ref.referenced),
                         });
-                        gop.value_ptr.* = .{
-                            .referencer = unit,
-                            .src = ref.src,
-                            .inline_frame = ref.inline_frame,
-                        };
+                        gop.value_ptr.* = referencer;
                     }
                     ref_idx = ref.next;
                 }
@@ -4614,6 +4636,17 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
     }
 
     return units.move();
+}
+
+fn checkDeprecated(zcu: *Zcu, unit: AnalUnit, opt_rr: ?ResolvedReference) Allocator.Error!void {
+    const rr = opt_rr orelse return;
+    const mod = rr.src.module;
+    if (mod.allow_deprecated) return;
+    const deprecated_src = zcu.deprecated_uses.get(unit) orelse return;
+    try zcu.deprecated_messages.append(zcu.gpa, .{
+        .src_loc = deprecated_src,
+        .reference_trace_root = rr.referencer,
+    });
 }
 
 pub fn analysisRoots(zcu: *Zcu) []*Module {
