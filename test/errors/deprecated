@@ -1,4 +1,4 @@
-#zig build-obj {
+#zig test {
 --name test -fno-emit-bin
 -Mroot=test.zig
 #}
@@ -12,4 +12,14 @@ pub export fn foo() usize {
 #update
 #check errors {
 test.zig:1:13: error: deprecated
+#}
+
+#write test.zig {
+test "example" {
+    @deprecated({});
+}
+#}
+#update "@deprecated directly in a test"
+#check errors {
+test.zig:2:5: error: deprecated
 #}

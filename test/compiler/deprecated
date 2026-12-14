@@ -8,10 +8,33 @@
 fn assert(ok: bool) void {
     if (!ok) unreachable;
 }
-const x = @deprecated(42);
 pub fn main() void {
-    assert(x == 42);
+    @deprecated({});
 }
 #}
-#update
+#update "std module can't call a deprecated main"
+#check errors {
+test.zig:5:5: error: deprecated
+#}
+
+#write test.zig {
+fn assert(ok: bool) void {
+    if (!ok) unreachable;
+}
+const global = @deprecated(42);
+pub fn main() void {
+    // Tests when the builtin occurs in a global private const.
+    assert(global == 42);
+    foo();
+}
+fn foo() void {
+    // Tests result location forwarding.
+    const x: u32 = @deprecated(if (runtime(true)) 1 else 2);
+    assert(x == 1);
+}
+fn runtime(x: anytype) @TypeOf(x) {
+    return x;
+}
+#}
+#update "allowed deprecated"
 #check stdout

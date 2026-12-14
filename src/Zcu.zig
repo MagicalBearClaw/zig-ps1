@@ -2459,6 +2459,12 @@ pub const LazySrcLoc = struct {
                 },
             };
         }
+
+        pub fn module(b: Baseline, zcu: *Zcu) *Module {
+            const ip = &zcu.intern_pool;
+            const resolved_file = b.inst.resolveFile(ip);
+            return zcu.fileByIndex(resolved_file).mod.?;
+        }
     };
 
     pub const Offset = union(enum) {
@@ -2864,6 +2870,10 @@ pub const LazySrcLoc = struct {
             .base_node = base_node,
             .lazy = lazy.offset,
         };
+    }
+
+    pub fn module(lazy: LazySrcLoc, zcu: *Zcu) *Module {
+        return lazy.baseline.module(zcu);
     }
 
     pub fn order(lhs: LazySrcLoc, rhs: LazySrcLoc, zcu: *Zcu) std.math.Order {
@@ -4585,7 +4595,6 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
                     .@"comptime", .func, .memoized_state => break :queue_paired,
                 });
                 const referencer = units.values()[unit_idx - 1];
-                try checkDeprecated(zcu, other, referencer);
                 const gop = try units.getOrPut(gpa, other);
                 if (gop.found_existing) break :queue_paired;
                 gop.value_ptr.* = referencer; // same reference location
@@ -4644,14 +4653,24 @@ fn resolveReferencesInner(zcu: *Zcu) Allocator.Error!std.array_hash_map.Auto(Ana
 }
 
 fn checkDeprecated(zcu: *Zcu, unit: AnalUnit, opt_rr: ?ResolvedReference) Allocator.Error!void {
-    const rr = opt_rr orelse return;
-    const mod = rr.module();
-    if (mod.allow_deprecated) return;
     const deprecated_src = zcu.deprecated_uses.get(unit) orelse return;
-    try zcu.deprecated_messages.append(zcu.gpa, .{
-        .src_loc = deprecated_src,
-        .reference_trace_root = rr.referencer,
-    });
+    const gpa = zcu.gpa;
+    if (opt_rr) |rr| {
+        const mod = rr.src.module(zcu);
+        if (mod.allow_deprecated) return;
+        try zcu.deprecated_messages.append(gpa, .{
+            .src_loc = deprecated_src,
+            .reference_trace_root = rr.referencer,
+        });
+    } else {
+        // Analysis root, meaning the `@deprecated` site is in the module we need to check.
+        const mod = deprecated_src.module(zcu);
+        if (mod.allow_deprecated) return;
+        try zcu.deprecated_messages.append(gpa, .{
+            .src_loc = deprecated_src,
+            .reference_trace_root = unit,
+        });
+    }
 }
 
 pub fn analysisRoots(zcu: *Zcu) []*Module {
