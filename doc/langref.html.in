@@ -4871,18 +4871,14 @@ pub const fooToBar = @deprecated(bar.fromFoo);
 {#end_syntax_block#}
 <p>{#link|Modules#} each have their own setting for whether deprecated code paths cause compile
 errors or are ignored. The command line options <code>-fallow-deprecated</code> and
-<code>-fno-allow-deprecated</code> control this setting and the default is to disallow, however, the
-<a href="./build.html#Deprecation">Zig Build System allows deprecations in dependencies by default.</a></p>
+<code>-fno-allow-deprecated</code> control this setting. The default is
+<code>-fno-allow-deprecated</code>.</p>
 <p>When a deprecated code path is encountered, Zig emits a compile error if the referring source
 location occurs inside a module with deprecations disallowed.</p>
-<p>The purpose of {#syntax#}@deprecated{#endsyntax#} is to provide a <strong>grace period</strong>:
-one or more software versions supporting both old and new APIs simultaneously, while
-providing tooling for programmers to discover what needs to be upgraded to migrate to the new API.
-Such a grace period has the key property that it allows a project's dependency tree to be upgraded
-<em>one package at a time</em>.</p>
 <p>Using {#syntax#}@deprecated{#endsyntax#} with a {#link|void#} argument can be useful inside of
 conditionally compiled blocks:</p>
 {#code|test_deprecated_builtin.zig#}
+<p>The <a href="#related-documents">Build System Documentation</a> has a section about deprecations.</p>
 {#header_close#}
 
     {#header_open|@divExact#}
