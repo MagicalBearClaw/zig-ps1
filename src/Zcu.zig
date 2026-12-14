@@ -360,8 +360,10 @@ generation: u32,
 anon_name_counter: u32,
 
 const DeprecatedMessage = struct {
+    /// The location of the `@deprecated` AST node.
     src_loc: LazySrcLoc,
-    reference_trace_root: AnalUnit,
+    /// The reference to the analysis unit containing `src_loc` that we want to flag.
+    resolved_reference: ResolvedReference,
 };
 
 pub const DependencyReason = struct {
@@ -4660,7 +4662,7 @@ fn checkDeprecated(zcu: *Zcu, unit: AnalUnit, opt_rr: ?ResolvedReference) Alloca
         if (mod.allow_deprecated) return;
         try zcu.deprecated_messages.append(gpa, .{
             .src_loc = deprecated_src,
-            .reference_trace_root = rr.referencer,
+            .resolved_reference = rr,
         });
     } else {
         // Analysis root, meaning the `@deprecated` site is in the module we need to check.
@@ -4668,7 +4670,11 @@ fn checkDeprecated(zcu: *Zcu, unit: AnalUnit, opt_rr: ?ResolvedReference) Alloca
         if (mod.allow_deprecated) return;
         try zcu.deprecated_messages.append(gpa, .{
             .src_loc = deprecated_src,
-            .reference_trace_root = unit,
+            .resolved_reference = .{
+                .referencer = unit,
+                .src = deprecated_src,
+                .inline_frame = .none,
+            },
         });
     }
 }
@@ -5360,7 +5366,6 @@ pub fn addDeprecatedMessages(zcu: *Zcu, eb: *ErrorBundle.Wip) Allocator.Error!vo
     if (zcu.deprecated_uses.count() == 0) return;
 
     const gpa = zcu.gpa;
-
     _ = try zcu.resolveReferences(); // Populates `deprecated_messages`.
 
     for (zcu.deprecated_messages.items) |message| {
@@ -5368,9 +5373,9 @@ pub fn addDeprecatedMessages(zcu: *Zcu, eb: *ErrorBundle.Wip) Allocator.Error!vo
         defer ref_traces.deinit(gpa);
 
         const frame_limit: u32 = zcu.comp.reference_trace orelse default_reference_trace_len;
-        try zcu.populateReferenceTrace(message.reference_trace_root, frame_limit, eb, &ref_traces);
+        try zcu.populateReferenceTrace(message.resolved_reference.referencer, frame_limit, eb, &ref_traces);
 
-        const err_src_loc = message.src_loc.upgrade(zcu);
+        const err_src_loc = message.resolved_reference.src.upgrade(zcu);
         const err_source = err_src_loc.file_scope.getSource(zcu) catch |err| {
             return unableToLoadFile(zcu, eb, err_src_loc.file_scope, err);
         };
@@ -5378,7 +5383,7 @@ pub fn addDeprecatedMessages(zcu: *Zcu, eb: *ErrorBundle.Wip) Allocator.Error!vo
             return unableToLoadFile(zcu, eb, err_src_loc.file_scope, err);
         };
         const err_loc = std.zig.findLineColumn(err_source, err_span.main);
-        const src_loc = try eb.addSourceLocation(.{
+        const err_eb_src_loc = try eb.addSourceLocation(.{
             .src_path = try eb.printString("{f}", .{err_src_loc.file_scope.path.fmt(zcu.comp)}),
             .span_start = err_span.start,
             .span_main = err_span.main,
@@ -5388,16 +5393,43 @@ pub fn addDeprecatedMessages(zcu: *Zcu, eb: *ErrorBundle.Wip) Allocator.Error!vo
             .source_line = try eb.addString(err_loc.source_line),
             .reference_trace_len = @intCast(ref_traces.items.len),
         });
-
         for (ref_traces.items) |rt| {
             try eb.addReferenceTrace(rt);
         }
 
-        try eb.addRootErrorMessage(.{
-            .msg = try eb.addString("deprecated"),
-            .src_loc = src_loc,
-            .notes_len = 0,
+        const note_src_loc = message.src_loc.upgrade(zcu);
+        const note_source = note_src_loc.file_scope.getSource(zcu) catch |err| {
+            return unableToLoadFile(zcu, eb, note_src_loc.file_scope, err);
+        };
+        const note_span = note_src_loc.span(zcu) catch |err| {
+            return unableToLoadFile(zcu, eb, note_src_loc.file_scope, err);
+        };
+        const note_loc = std.zig.findLineColumn(note_source, note_span.main);
+        const note_eb_src_loc = try eb.addSourceLocation(.{
+            .src_path = try eb.printString("{f}", .{note_src_loc.file_scope.path.fmt(zcu.comp)}),
+            .span_start = note_span.start,
+            .span_main = note_span.main,
+            .span_end = note_span.end,
+            .line = @intCast(note_loc.line),
+            .column = @intCast(note_loc.column),
+            .source_line = try eb.addString(note_loc.source_line),
+            .reference_trace_len = 0,
         });
+
+        const notes_len = 1;
+
+        try eb.addRootErrorMessage(.{
+            .msg = try eb.addString("use of deprecated functionality"),
+            .src_loc = err_eb_src_loc,
+            .notes_len = notes_len,
+        });
+
+        const notes_start = try eb.reserveNotes(notes_len);
+        eb.extra.items[notes_start] = @backingInt(eb.addErrorMessageAssumeCapacity(.{
+            .msg = try eb.addString("declared deprecated here"),
+            .src_loc = note_eb_src_loc,
+            .notes_len = 0,
+        }));
     }
 }
 
