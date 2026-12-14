@@ -12958,7 +12958,7 @@ fn zirImport(sema: *Sema, block: *Block, inst: Zir.Inst.Index) CompileError!Air.
         .zig => {
             try pt.ensureFilePopulated(file_index);
             const ty: Type = .fromInterned(zcu.fileRootType(file_index));
-            try sema.addTypeReferenceEntry(block, operand_src, ty);
+            try sema.addTypeReferenceEntry(operand_src, ty);
             // No need for `ensureNamespaceUpToDate`, because `Zcu.PerThread.updateFileNamespace`
             // already made sure that all root file structs have up-to-date namespaces.
             return .fromType(ty);
@@ -19337,7 +19337,7 @@ fn structInitAnon(
             break :ty .fromInterned(wip.finish(ip, new_namespace_index));
         },
     };
-    try sema.addTypeReferenceEntry(block, src, struct_ty);
+    try sema.addTypeReferenceEntry(src, struct_ty);
     // No need for `ensureNamespaceUpToDate` because this type's namespace is always empty.
     try sema.ensureLayoutResolved(struct_ty, src, .init);
 
@@ -20532,7 +20532,7 @@ fn zirReifyStruct(
         .bitpack_backing_int_type = if (backing_int_ty) |ty| ty.toIntern() else .none,
     })) {
         .existing => |ty| {
-            try sema.addTypeReferenceEntry(block, src, .fromInterned(ty));
+            try sema.addTypeReferenceEntry(src, .fromInterned(ty));
             // No need for `ensureNamespaceUpToDate` because this type's namespace is always empty.
             return .fromIntern(ty);
         },
@@ -20596,7 +20596,7 @@ fn zirReifyStruct(
             });
             errdefer pt.destroyNamespace(new_namespace_index);
             if (zcu.comp.debugIncremental()) try zcu.incremental_debug_state.newType(zcu, wip.index);
-            try sema.addTypeReferenceEntry(block, src, .fromInterned(wip.index));
+            try sema.addTypeReferenceEntry(src, .fromInterned(wip.index));
             return .fromIntern(wip.finish(ip, new_namespace_index));
         },
     }
@@ -20781,7 +20781,7 @@ fn zirReifyUnion(
         .bitpack_backing_int_type = if (explicit_bitpack_backing_type) |ty| ty.toIntern() else .none,
     })) {
         .existing => |ty| {
-            try sema.addTypeReferenceEntry(block, src, .fromInterned(ty));
+            try sema.addTypeReferenceEntry(src, .fromInterned(ty));
             // No need for `ensureNamespaceUpToDate` because this type's namespace is always empty.
             return .fromIntern(ty);
         },
@@ -20822,7 +20822,7 @@ fn zirReifyUnion(
             });
             errdefer pt.destroyNamespace(new_namespace_index);
             if (zcu.comp.debugIncremental()) try zcu.incremental_debug_state.newType(zcu, wip.index);
-            try sema.addTypeReferenceEntry(block, src, .fromInterned(wip.index));
+            try sema.addTypeReferenceEntry(src, .fromInterned(wip.index));
             return .fromIntern(wip.finish(ip, new_namespace_index));
         },
     }
@@ -20946,7 +20946,7 @@ fn zirReifyEnum(
         .int_tag_type = tag_ty.toIntern(),
     })) {
         .existing => |ty| {
-            try sema.addTypeReferenceEntry(block, src, .fromInterned(ty));
+            try sema.addTypeReferenceEntry(src, .fromInterned(ty));
             // No need for `ensureNamespaceUpToDate` because this type's namespace is always empty.
             return .fromIntern(ty);
         },
@@ -20974,7 +20974,7 @@ fn zirReifyEnum(
             });
             errdefer pt.destroyNamespace(new_namespace_index);
             if (zcu.comp.debugIncremental()) try zcu.incremental_debug_state.newType(zcu, wip.index);
-            try sema.addTypeReferenceEntry(block, src, .fromInterned(wip.index));
+            try sema.addTypeReferenceEntry(src, .fromInterned(wip.index));
             return .fromIntern(wip.finish(ip, new_namespace_index));
         },
     }
@@ -30992,22 +30992,19 @@ pub fn addReferenceEntry(
     }
     const gop = try sema.references.getOrPut(sema.gpa, referenced_unit);
     if (gop.found_existing) return;
-    if (opt_block) |block| {
-        try zcu.addUnitReference(sema.owner, referenced_unit, src, inline_frame: {
-            const inlining = block.inlining orelse break :inline_frame .none;
-            const frame = try inlining.refFrame(zcu);
-            break :inline_frame frame.toOptional();
-        }, block.ownerModule());
-    } else {
-        try zcu.addUnitReference(sema.owner, referenced_unit, src, .none, null);
-    }
+    try zcu.addUnitReference(sema.owner, referenced_unit, src, inline_frame: {
+        const block = opt_block orelse break :inline_frame .none;
+        const inlining = block.inlining orelse break :inline_frame .none;
+        const frame = try inlining.refFrame(zcu);
+        break :inline_frame frame.toOptional();
+    });
 }
 
-pub fn addTypeReferenceEntry(sema: *Sema, block: *Block, src: LazySrcLoc, referenced_type: Type) !void {
+pub fn addTypeReferenceEntry(sema: *Sema, src: LazySrcLoc, referenced_type: Type) !void {
     const zcu = sema.pt.zcu;
     const gop = try sema.type_references.getOrPut(sema.gpa, referenced_type.toIntern());
     if (gop.found_existing) return;
-    try zcu.addTypeReference(sema.owner, referenced_type.toIntern(), src, block.ownerModule());
+    try zcu.addTypeReference(sema.owner, referenced_type.toIntern(), src);
 }
 
 fn ensureMemoizedStateResolved(sema: *Sema, src: LazySrcLoc, stage: InternPool.MemoizedStateStage) SemaError!void {
@@ -35689,7 +35686,7 @@ fn zirStructDecl(
         },
     };
 
-    try sema.addTypeReferenceEntry(block, src, ty);
+    try sema.addTypeReferenceEntry(src, ty);
     pt.ensureNamespaceUpToDate(ty.getNamespaceIndex(zcu)) catch |err| switch (err) {
         error.LostZirContainerDecl => unreachable, // we literally just tracked it
         else => |e| return e,
@@ -35768,7 +35765,7 @@ fn zirUnionDecl(
         },
     };
 
-    try sema.addTypeReferenceEntry(block, src, ty);
+    try sema.addTypeReferenceEntry(src, ty);
     pt.ensureNamespaceUpToDate(ty.getNamespaceIndex(zcu)) catch |err| switch (err) {
         error.LostZirContainerDecl => unreachable, // we literally just tracked it
         else => |e| return e,
@@ -35823,7 +35820,7 @@ fn zirEnumDecl(
         },
     };
 
-    try sema.addTypeReferenceEntry(block, src, ty);
+    try sema.addTypeReferenceEntry(src, ty);
     pt.ensureNamespaceUpToDate(ty.getNamespaceIndex(zcu)) catch |err| switch (err) {
         error.LostZirContainerDecl => unreachable, // we literally just tracked it
         else => |e| return e,
@@ -35875,7 +35872,7 @@ fn zirOpaqueDecl(
         },
     };
 
-    try sema.addTypeReferenceEntry(block, src, ty);
+    try sema.addTypeReferenceEntry(src, ty);
     pt.ensureNamespaceUpToDate(ty.getNamespaceIndex(zcu)) catch |err| switch (err) {
         error.LostZirContainerDecl => unreachable, // we literally just tracked it
         else => |e| return e,
