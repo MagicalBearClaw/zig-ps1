@@ -39,7 +39,7 @@ pub const Fde = struct {
     pub fn atom(fde: Fde, object: *Object) *Atom {
         const rel = fde.relocs(object)[0];
         const sym = object.symtab.items[rel.info.sym];
-        const atom_index = object.atoms_indexes.items[sym.st_shndx];
+        const atom_index = object.atoms_indexes.items[sym.shndx];
         return object.atom(atom_index).?;
     }
 

@@ -540,7 +540,7 @@ fn parseElf(parse: Parse, comptime is_64: bool, comptime endian: std.builtin.End
     const arena = parse.arena;
     const elf_bytes = parse.elf_bytes;
     const header = parse.header;
-    const Sym = if (is_64) elf.Elf64_Sym else elf.Elf32_Sym;
+    const Sym = if (is_64) elf.Elf64.Sym else elf.Elf32.Sym;
     const S = struct {
         fn endianSwap(x: anytype) @TypeOf(x) {
             if (endian != native_endian) {
@@ -550,7 +550,7 @@ fn parseElf(parse: Parse, comptime is_64: bool, comptime endian: std.builtin.End
             }
         }
         fn symbolAddrLessThan(_: void, lhs: Sym, rhs: Sym) bool {
-            return endianSwap(lhs.st_value) < endianSwap(rhs.st_value);
+            return endianSwap(lhs.value) < endianSwap(rhs.value);
         }
     };
     // A little helper to do endian swapping.
@@ -601,18 +601,18 @@ fn parseElf(parse: Parse, comptime is_64: bool, comptime endian: std.builtin.End
     mem.sort(Sym, copied_dyn_syms, {}, S.symbolAddrLessThan);
 
     for (copied_dyn_syms) |sym| {
-        const this_section = s(sym.st_shndx);
-        const name = try arena.dupe(u8, mem.sliceTo(dynstr[s(sym.st_name)..], 0));
-        const ty = @as(u4, @truncate(sym.st_info));
-        const binding = @as(u4, @truncate(sym.st_info >> 4));
-        const visib = @as(elf.STV, @fromBackingInt(@intCast(@as(u3, @truncate(sym.st_other)))));
-        const size = s(sym.st_size);
+        const this_section = s(sym.shndx);
+        const name = try arena.dupe(u8, mem.sliceTo(dynstr[s(sym.name)..], 0));
+        const ty = @backingInt(sym.info.type);
+        const binding = @backingInt(sym.info.bind);
+        const visib: elf.STV = sym.other.visibility;
+        const size = s(sym.size);
 
         if (size == 0) {
             log.warn("{s}: symbol '{s}' has size 0", .{ @tagName(parse.arch), name });
         }
 
-        if (sym.st_shndx == elf.SHN_UNDEF) {
+        if (sym.shndx == elf.SHN_UNDEF) {
             log.debug("{s}: skipping '{s}' due to it being undefined", .{
                 @tagName(parse.arch), name,
             });

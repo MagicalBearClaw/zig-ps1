@@ -92,8 +92,8 @@ pub fn init(self: *ZigObject, elf_file: *Elf, options: InitOptions) !void {
         const symbol_index = try self.newLocalSymbol(gpa, name_off);
         const sym = self.symbol(symbol_index);
         const esym = &self.symtab.items(.elf_sym)[sym.esym_index];
-        esym.st_info = @backingInt(elf.STT.FILE);
-        esym.st_shndx = elf.SHN_ABS;
+        esym.info = .{ .type = .FILE, .bind = .LOCAL };
+        esym.shndx = elf.SHN_ABS;
     }
 
     switch (comp.config.debug_format) {
@@ -118,7 +118,7 @@ pub fn init(self: *ZigObject, elf_file: *Elf, options: InitOptions) !void {
                     atom_ptr.output_section_index = shndx;
                     sym.ref = .{ .index = atom_index, .file = zo.index };
                     zo.symtab.items(.shndx)[sym.esym_index] = atom_index;
-                    zo.symtab.items(.elf_sym)[sym.esym_index].st_shndx = SHN_ATOM;
+                    zo.symtab.items(.elf_sym)[sym.esym_index].shndx = SHN_ATOM;
                     return sym_index;
                 }
             }.addSectionSymbolWithAtom;
@@ -500,12 +500,12 @@ fn newSymbol(self: *ZigObject, allocator: Allocator, name_off: u32, st_bind: u4)
 
     const esym_idx: u32 = @intCast(self.symtab.addOneAssumeCapacity());
     const esym = ElfSym{ .elf_sym = .{
-        .st_value = 0,
-        .st_name = name_off,
-        .st_info = @as(u8, @intCast(st_bind)) << 4,
-        .st_other = 0,
-        .st_size = 0,
-        .st_shndx = 0,
+        .value = 0,
+        .name = name_off,
+        .info = .{ .type = .NOTYPE, .bind = @fromBackingInt(st_bind) },
+        .other = @fromBackingInt(0),
+        .size = 0,
+        .shndx = 0,
     } };
     self.symtab.set(index, esym);
     sym.esym_index = esym_idx;
@@ -555,7 +555,7 @@ fn newSymbolWithAtom(self: *ZigObject, allocator: Allocator, name_off: u32) !Sym
     const sym = self.symbol(sym_index);
     sym.ref = .{ .index = atom_index, .file = self.index };
     self.symtab.items(.shndx)[sym.esym_index] = atom_index;
-    self.symtab.items(.elf_sym)[sym.esym_index].st_shndx = SHN_ATOM;
+    self.symtab.items(.elf_sym)[sym.esym_index].shndx = SHN_ATOM;
     return sym_index;
 }
 
@@ -588,9 +588,9 @@ pub fn resolveSymbols(self: *ZigObject, elf_file: *Elf) !void {
         }
         resolv.* = gop.index;
 
-        if (esym.st_shndx == elf.SHN_UNDEF) continue;
-        if (esym.st_shndx != elf.SHN_ABS and esym.st_shndx != elf.SHN_COMMON) {
-            assert(esym.st_shndx == SHN_ATOM);
+        if (esym.shndx == elf.SHN_UNDEF) continue;
+        if (esym.shndx != elf.SHN_ABS and esym.shndx != elf.SHN_COMMON) {
+            assert(esym.shndx == SHN_ATOM);
             const atom_ptr = self.atom(shndx) orelse continue;
             if (!atom_ptr.alive) continue;
         }
@@ -609,12 +609,12 @@ pub fn claimUnresolved(self: *ZigObject, elf_file: *Elf) void {
     for (self.global_symbols.items, 0..) |index, i| {
         const global = &self.symbols.items[index];
         const esym = self.symtab.items(.elf_sym)[index];
-        if (esym.st_shndx != elf.SHN_UNDEF) continue;
+        if (esym.shndx != elf.SHN_UNDEF) continue;
         if (elf_file.symbol(self.resolveSymbol(@intCast(i | global_symbol_bit), elf_file)) != null) continue;
 
         const is_import = blk: {
             if (!elf_file.isEffectivelyDynLib()) break :blk false;
-            const vis: elf.STV = @fromBackingInt(@intCast(@as(u3, @truncate(esym.st_other))));
+            const vis: elf.STV = esym.other.visibility;
             if (vis == .HIDDEN) break :blk false;
             break :blk true;
         };
@@ -635,7 +635,7 @@ pub fn claimUnresolvedRelocatable(self: ZigObject, elf_file: *Elf) void {
     for (self.global_symbols.items, 0..) |index, i| {
         const global = &self.symbols.items[index];
         const esym = self.symtab.items(.elf_sym)[index];
-        if (esym.st_shndx != elf.SHN_UNDEF) continue;
+        if (esym.shndx != elf.SHN_UNDEF) continue;
         if (elf_file.symbol(self.resolveSymbol(@intCast(i | global_symbol_bit), elf_file)) != null) continue;
 
         global.value = 0;
@@ -671,13 +671,13 @@ pub fn markLive(self: *ZigObject, elf_file: *Elf) void {
     for (self.global_symbols.items, 0..) |index, i| {
         const global = self.symbols.items[index];
         const esym = self.symtab.items(.elf_sym)[index];
-        if (esym.st_bind() == @backingInt(elf.STB.WEAK)) continue;
+        if (esym.info.bind == .WEAK) continue;
 
         const ref = self.resolveSymbol(@intCast(i | global_symbol_bit), elf_file);
         const sym = elf_file.symbol(ref) orelse continue;
         const file = sym.file(elf_file).?;
-        const should_keep = esym.st_shndx == elf.SHN_UNDEF or
-            (esym.st_shndx == elf.SHN_COMMON and global.elfSym(elf_file).st_shndx != elf.SHN_COMMON);
+        const should_keep = esym.shndx == elf.SHN_UNDEF or
+            (esym.shndx == elf.SHN_COMMON and global.elfSym(elf_file).shndx != elf.SHN_COMMON);
         if (should_keep and !file.isAlive()) {
             file.setAlive();
             file.markLive(elf_file);
@@ -691,7 +691,7 @@ pub fn markImportsExports(self: *ZigObject, elf_file: *Elf) void {
         const sym = elf_file.symbol(ref) orelse continue;
         const file = sym.file(elf_file).?;
         if (sym.version_index == elf.Versym.LOCAL) continue;
-        const vis: elf.STV = @fromBackingInt(@intCast(@as(u3, @truncate(sym.elfSym(elf_file).st_other))));
+        const vis: elf.STV = sym.elfSym(elf_file).other.visibility;
         if (vis == .HIDDEN) continue;
         if (file == .shared_object and !sym.isAbs(elf_file)) {
             sym.flags.import = true;
@@ -717,11 +717,11 @@ pub fn checkDuplicates(self: *ZigObject, dupes: anytype, elf_file: *Elf) error{O
         const ref_file = ref_sym.file(elf_file).?;
 
         if (self.index == ref_file.index() or
-            esym.st_shndx == elf.SHN_UNDEF or
-            esym.st_bind() == @backingInt(elf.STB.WEAK) or
-            esym.st_shndx == elf.SHN_COMMON) continue;
+            esym.shndx == elf.SHN_UNDEF or
+            esym.info.bind == .WEAK or
+            esym.shndx == elf.SHN_COMMON) continue;
 
-        if (esym.st_shndx == SHN_ATOM) {
+        if (esym.shndx == SHN_ATOM) {
             const atom_ptr = self.atom(shndx) orelse continue;
             if (!atom_ptr.alive) continue;
         }
@@ -844,8 +844,8 @@ pub fn updateSymtabSize(self: *ZigObject, elf_file: *Elf) !void {
         const name = local.name(elf_file);
         assert(name.len > 0);
         const esym = local.elfSym(elf_file);
-        switch (esym.st_type()) {
-            @backingInt(elf.STT.SECTION), @backingInt(elf.STT.NOTYPE) => continue,
+        switch (esym.info.type) {
+            .SECTION, .NOTYPE => continue,
             else => {},
         }
         local.flags.output_symtab = true;
@@ -877,7 +877,7 @@ pub fn writeSymtab(self: ZigObject, elf_file: *Elf) void {
         const local = &self.symbols.items[index];
         const idx = local.outputSymtabIndex(elf_file) orelse continue;
         const out_sym = &elf_file.symtab.items[idx];
-        out_sym.st_name = @intCast(elf_file.strtab.items.len);
+        out_sym.name = @intCast(elf_file.strtab.items.len);
         elf_file.strtab.appendSliceAssumeCapacity(local.name(elf_file));
         elf_file.strtab.appendAssumeCapacity(0);
         local.setOutputSym(elf_file, out_sym);
@@ -893,7 +893,7 @@ pub fn writeSymtab(self: ZigObject, elf_file: *Elf) void {
         elf_file.strtab.appendSliceAssumeCapacity(global.name(elf_file));
         elf_file.strtab.appendAssumeCapacity(0);
         const out_sym = &elf_file.symtab.items[idx];
-        out_sym.st_name = st_name;
+        out_sym.name = st_name;
         global.setOutputSym(elf_file, out_sym);
     }
 }
@@ -1101,9 +1101,9 @@ fn addSectionSymbol(self: *ZigObject, allocator: Allocator, name_off: u32, shndx
     const index = try self.newLocalSymbol(allocator, name_off);
     const sym = self.symbol(index);
     const esym = &self.symtab.items(.elf_sym)[sym.esym_index];
-    esym.st_info |= @backingInt(elf.STT.SECTION);
+    esym.info = @fromBackingInt(@backingInt(esym.info) | @backingInt(elf.STT.SECTION));
     // TODO create fake shdrs?
-    // esym.st_shndx = shndx;
+    // esym.shndx = shndx;
     sym.output_section_index = shndx;
     return index;
 }
@@ -1342,7 +1342,7 @@ fn updateNavCode(
     sym_index: Symbol.Index,
     shdr_index: u32,
     code: []const u8,
-    stt_bits: u8,
+    stt_bits: u4,
 ) link.Error!void {
     const zcu = pt.zcu;
     const gpa = zcu.gpa;
@@ -1373,9 +1373,9 @@ fn updateNavCode(
     atom_ptr.output_section_index = shdr_index;
 
     sym.name_offset = name_offset;
-    esym.st_name = name_offset;
-    esym.st_info |= stt_bits;
-    esym.st_size = code.len;
+    esym.name = name_offset;
+    esym.info.type = @fromBackingInt(@backingInt(esym.info.type) | stt_bits);
+    esym.size = code.len;
 
     const old_size = atom_ptr.size;
     const old_vaddr = atom_ptr.value;
@@ -1392,7 +1392,7 @@ fn updateNavCode(
             log.debug("growing {f} from 0x{x} to 0x{x}", .{ nav.fqn.fmt(ip), old_vaddr, atom_ptr.value });
             if (old_vaddr != atom_ptr.value) {
                 sym.value = 0;
-                esym.st_value = 0;
+                esym.value = 0;
             }
         } else if (code.len < old_size) {
             // TODO shrink section size
@@ -1403,7 +1403,7 @@ fn updateNavCode(
 
         errdefer self.freeNavMetadata(elf_file, sym_index);
         sym.value = 0;
-        esym.st_value = 0;
+        esym.value = 0;
     }
 
     self.navs.getPtr(nav_index).?.allocated = true;
@@ -1468,9 +1468,9 @@ fn updateTlv(
     atom_ptr.output_section_index = shndx;
 
     sym.name_offset = name_offset;
-    esym.st_name = name_offset;
-    esym.st_info = @backingInt(elf.STT.TLS);
-    esym.st_size = code.len;
+    esym.name = name_offset;
+    esym.info = .{ .type = .TLS, .bind = .LOCAL };
+    esym.size = code.len;
 
     atom_ptr.alignment = required_alignment;
     atom_ptr.size = code.len;
@@ -1481,7 +1481,7 @@ fn updateTlv(
     self.allocateAtom(atom_ptr, true, elf_file) catch |err|
         return elf_file.base.cgFail(nav_index, "failed to allocate atom: {s}", .{@errorName(err)});
     sym.value = 0;
-    esym.st_value = 0;
+    esym.value = 0;
 
     self.navs.getPtr(nav_index).?.allocated = true;
 
@@ -1594,8 +1594,8 @@ pub fn updateFunc(
             const tr_sym_index = try self.newSymbolWithAtom(gpa, name_off);
             const tr_sym = self.symbol(tr_sym_index);
             const tr_esym = &self.symtab.items(.elf_sym)[tr_sym.esym_index];
-            tr_esym.st_info |= @backingInt(elf.STT.OBJECT);
-            tr_esym.st_size = tr_size;
+            tr_esym.info = @fromBackingInt(@backingInt(tr_esym.info) | @backingInt(elf.STT.OBJECT));
+            tr_esym.size = tr_size;
             const tr_atom_ptr = tr_sym.atom(elf_file).?;
             tr_atom_ptr.value = old_rva;
             tr_atom_ptr.alive = true;
@@ -1770,9 +1770,9 @@ fn updateLazySymbol(
     const local_sym = self.symbol(symbol_index);
     local_sym.name_offset = name_str_index;
     const local_esym = &self.symtab.items(.elf_sym)[local_sym.esym_index];
-    local_esym.st_name = name_str_index;
-    local_esym.st_info |= @backingInt(elf.STT.OBJECT);
-    local_esym.st_size = code.len;
+    local_esym.name = name_str_index;
+    local_esym.info = @fromBackingInt(@backingInt(local_esym.info) | @backingInt(elf.STT.OBJECT));
+    local_esym.size = code.len;
     const atom_ptr = local_sym.atom(elf_file).?;
     atom_ptr.alive = true;
     atom_ptr.name_offset = name_str_index;
@@ -1784,7 +1784,7 @@ fn updateLazySymbol(
     errdefer self.freeNavMetadata(elf_file, symbol_index);
 
     local_sym.value = 0;
-    local_esym.st_value = 0;
+    local_esym.value = 0;
 
     try elf_file.pwriteAll(code, atom_ptr.offset(elf_file));
 }
@@ -1820,8 +1820,8 @@ fn lowerConst(
 
     const local_sym = self.symbol(sym_index);
     const local_esym = &self.symtab.items(.elf_sym)[local_sym.esym_index];
-    local_esym.st_info |= @backingInt(elf.STT.OBJECT);
-    local_esym.st_size = code.len;
+    local_esym.info = @fromBackingInt(@backingInt(local_esym.info) | @backingInt(elf.STT.OBJECT));
+    local_esym.size = code.len;
     const atom_ptr = local_sym.atom(elf_file).?;
     atom_ptr.alive = true;
     atom_ptr.alignment = required_alignment;
@@ -1853,7 +1853,7 @@ pub fn updateExports(
         for (metadata.exports.items) |sym_index| {
             const esym_index = self.symbol(sym_index).esym_index;
             const esym = &self.symtab.items(.elf_sym)[esym_index];
-            _ = self.globals_lookup.remove(esym.st_name);
+            _ = self.globals_lookup.remove(esym.name);
             esym.* = Elf.null_sym;
             self.symtab.items(.shndx)[esym_index] = elf.SHN_UNDEF;
         }
@@ -1863,7 +1863,7 @@ pub fn updateExports(
         for (metadata.exports.items) |sym_index| {
             const esym_index = self.symbol(sym_index).esym_index;
             const esym = &self.symtab.items(.elf_sym)[esym_index];
-            _ = self.globals_lookup.remove(esym.st_name);
+            _ = self.globals_lookup.remove(esym.name);
             esym.* = Elf.null_sym;
             self.symtab.items(.shndx)[esym_index] = elf.SHN_UNDEF;
         }
@@ -1878,7 +1878,7 @@ pub fn updateExports(
         const global_sym = self.symbol(global_sym_index);
         const global_esym = &self.symtab.items(.elf_sym)[global_sym.esym_index];
 
-        if (global_esym.st_shndx != std.elf.SHN_UNDEF and exp.opts.linkage == .weak) {
+        if (global_esym.shndx != std.elf.SHN_UNDEF and exp.opts.linkage == .weak) {
             // The symbol is already defined by a previous export, so ignore this weak export.
             continue;
         }
@@ -1909,11 +1909,11 @@ pub fn updateExports(
                 continue;
             }
         }
-        const stb_bits: u8 = switch (exp.opts.linkage) {
+        const stb_bits: u4 = switch (exp.opts.linkage) {
             .strong => @backingInt(elf.STB.GLOBAL),
             .weak => @backingInt(elf.STB.WEAK),
         };
-        const stt_bits: u8 = @as(u4, @truncate(esym.st_info));
+        const stt_bits: u4 = @backingInt(esym.info.type);
         const name_off = try self.strtab.insert(gpa, exp_name);
         try metadata.exports.append(gpa, global_sym_index);
 
@@ -1922,11 +1922,11 @@ pub fn updateExports(
         global_sym.flags.weak = exp.opts.linkage == .weak;
         global_sym.version_index = elf_file.default_sym_version;
         global_sym.ref = .{ .index = esym_shndx, .file = self.index };
-        global_esym.st_value = @intCast(value);
-        global_esym.st_shndx = esym.st_shndx;
-        global_esym.st_info = (stb_bits << 4) | stt_bits;
-        global_esym.st_name = name_off;
-        global_esym.st_size = esym.st_size;
+        global_esym.value = @intCast(value);
+        global_esym.shndx = esym.shndx;
+        global_esym.info = .{ .type = @fromBackingInt(stt_bits), .bind = @fromBackingInt(stb_bits) };
+        global_esym.name = name_off;
+        global_esym.size = esym.size;
         self.symtab.items(.shndx)[global_sym.esym_index] = esym_shndx;
     }
 }
@@ -2318,7 +2318,7 @@ pub fn fmtAtoms(self: *ZigObject, elf_file: *Elf) std.fmt.Alt(Format, Format.ato
 }
 
 const ElfSym = struct {
-    elf_sym: elf.Elf64_Sym,
+    elf_sym: elf.Elf64.Sym,
     shndx: u32 = elf.SHN_UNDEF,
 };
 

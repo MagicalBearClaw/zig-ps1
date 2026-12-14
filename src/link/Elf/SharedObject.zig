@@ -76,7 +76,7 @@ pub const Parsed = struct {
     sections: []const elf.Elf64.Shdr,
 
     /// Nonlocal symbols only.
-    symtab: []const elf.Elf64_Sym,
+    symtab: []const elf.Elf64.Sym,
     /// Version symtab contains version strings of the symbols if present.
     /// Nonlocal symbols only.
     versyms: []const elf.Versym,
@@ -217,8 +217,8 @@ pub fn parse(
 ) !Parsed {
     const symtab = if (header.dynsym_sect_index) |index| st: {
         const shdr = header.sections[index];
-        const n = std.math.cast(usize, shdr.size / @sizeOf(elf.Elf64_Sym)) orelse return error.Overflow;
-        const symtab = try gpa.alloc(elf.Elf64_Sym, n);
+        const n = std.math.cast(usize, shdr.size / @sizeOf(elf.Elf64.Sym)) orelse return error.Overflow;
+        const symtab = try gpa.alloc(elf.Elf64.Sym, n);
         errdefer gpa.free(symtab);
         const buf = mem.sliceAsBytes(symtab);
         const amt = try file.readPositionalAll(io, buf, shdr.offset);
@@ -264,7 +264,7 @@ pub fn parse(
     } else &.{};
     defer gpa.free(versyms);
 
-    var nonlocal_esyms: std.ArrayList(elf.Elf64_Sym) = .empty;
+    var nonlocal_esyms: std.ArrayList(elf.Elf64.Sym) = .empty;
     defer nonlocal_esyms.deinit(gpa);
 
     var nonlocal_versyms: std.ArrayList(elf.Versym) = .empty;
@@ -278,7 +278,7 @@ pub fn parse(
     defer strtab.deinit(gpa);
 
     for (symtab, 0..) |sym, i| {
-        const ver: elf.Versym = if (versyms.len == 0 or sym.st_shndx == elf.SHN_UNDEF)
+        const ver: elf.Versym = if (versyms.len == 0 or sym.shndx == elf.SHN_UNDEF)
             .GLOBAL
         else
             .{ .VERSION = versyms[i].VERSION, .HIDDEN = false };
@@ -289,14 +289,14 @@ pub fn parse(
         try nonlocal_versyms.ensureUnusedCapacity(gpa, 1);
         try nonlocal_symbols.ensureUnusedCapacity(gpa, 1);
 
-        const name = Elf.stringTableLookup(strtab.items, sym.st_name);
+        const name = Elf.stringTableLookup(strtab.items, sym.name);
         const is_default = versyms.len == 0 or !versyms[i].HIDDEN;
-        const mangled_name = if (is_default) sym.st_name else mn: {
+        const mangled_name = if (is_default) sym.name else mn: {
             const off: u32 = @intCast(strtab.items.len);
             const version_string = versionStringLookup(strtab.items, verstrings.items, versyms[i]);
             try strtab.ensureUnusedCapacity(gpa, name.len + version_string.len + 2);
             // Reload since the string table might have been resized.
-            const name2 = Elf.stringTableLookup(strtab.items, sym.st_name);
+            const name2 = Elf.stringTableLookup(strtab.items, sym.name);
             const version_string2 = versionStringLookup(strtab.items, verstrings.items, versyms[i]);
             strtab.appendSliceAssumeCapacity(name2);
             strtab.appendAssumeCapacity('@');
@@ -347,7 +347,7 @@ pub fn resolveSymbols(self: *SharedObject, elf_file: *Elf) !void {
         }
         resolv.* = gop.index;
 
-        if (esym.st_shndx == elf.SHN_UNDEF) continue;
+        if (esym.shndx == elf.SHN_UNDEF) continue;
         if (elf_file.symbol(gop.ref.*) == null) {
             gop.ref.* = .{ .index = @intCast(i), .file = self.index };
             continue;
@@ -361,13 +361,13 @@ pub fn resolveSymbols(self: *SharedObject, elf_file: *Elf) !void {
 
 pub fn markLive(self: *SharedObject, elf_file: *Elf) void {
     for (self.parsed.symtab, 0..) |esym, i| {
-        if (esym.st_shndx != elf.SHN_UNDEF) continue;
+        if (esym.shndx != elf.SHN_UNDEF) continue;
 
         const ref = self.resolveSymbol(@intCast(i), elf_file);
         const sym = elf_file.symbol(ref) orelse continue;
         const file = sym.file(elf_file).?;
         const should_drop = switch (file) {
-            .shared_object => |sh| !sh.needed and esym.st_bind() == @backingInt(elf.STB.WEAK),
+            .shared_object => |sh| !sh.needed and esym.info.bind == .WEAK,
             else => false,
         };
         if (!should_drop and !file.isAlive()) {
@@ -382,7 +382,7 @@ pub fn markImportExports(self: *SharedObject, elf_file: *Elf) void {
         const ref = self.resolveSymbol(@intCast(i), elf_file);
         const ref_sym = elf_file.symbol(ref) orelse continue;
         const ref_file = ref_sym.file(elf_file).?;
-        const vis: elf.STV = @fromBackingInt(@intCast(@as(u3, @truncate(ref_sym.elfSym(elf_file).st_other))));
+        const vis: elf.STV = ref_sym.elfSym(elf_file).other.visibility;
         if (ref_file != .shared_object and vis != .HIDDEN) ref_sym.flags.@"export" = true;
     }
 }
@@ -410,7 +410,7 @@ pub fn writeSymtab(self: *SharedObject, elf_file: *Elf) void {
         elf_file.strtab.appendSliceAssumeCapacity(global.name(elf_file));
         elf_file.strtab.appendAssumeCapacity(0);
         const out_sym = &elf_file.symtab.items[idx];
-        out_sym.st_name = st_name;
+        out_sym.name = st_name;
         global.setOutputSym(elf_file, out_sym);
     }
 }
@@ -442,7 +442,7 @@ pub fn initSymbolAliases(self: *SharedObject, elf_file: *Elf) !void {
         pub fn lessThan(ctx: @This(), lhs: Symbol.Index, rhs: Symbol.Index) bool {
             const lhs_sym = ctx.so.symbols.items[lhs].elfSym(ctx.ef);
             const rhs_sym = ctx.so.symbols.items[rhs].elfSym(ctx.ef);
-            return lhs_sym.st_value < rhs_sym.st_value;
+            return lhs_sym.value < rhs_sym.value;
         }
     };
 
@@ -471,12 +471,12 @@ pub fn symbolAliases(self: *SharedObject, index: u32, elf_file: *Elf) []const u3
 
     const start = for (aliases.items, 0..) |alias, i| {
         const alias_sym = self.symbols.items[alias].elfSym(elf_file);
-        if (symbol.st_value == alias_sym.st_value) break i;
+        if (symbol.value == alias_sym.value) break i;
     } else aliases.items.len;
 
     const end = for (aliases.items[start..], 0..) |alias, i| {
         const alias_sym = self.symbols.items[alias].elfSym(elf_file);
-        if (symbol.st_value < alias_sym.st_value) break i + start;
+        if (symbol.value < alias_sym.value) break i + start;
     } else aliases.items.len;
 
     return aliases.items[start..end];

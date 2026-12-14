@@ -35,7 +35,7 @@ index: File.Index,
 header: ?elf.Elf64.Ehdr = null,
 shdrs: std.ArrayList(elf.Elf64.Shdr) = .empty,
 
-symtab: std.ArrayList(elf.Elf64_Sym) = .empty,
+symtab: std.ArrayList(elf.Elf64.Sym) = .empty,
 strtab: std.ArrayList(u8) = .empty,
 first_global: ?Symbol.Index = null,
 symbols: std.ArrayList(Symbol) = .empty,
@@ -189,10 +189,10 @@ pub fn parseCommon(
 
         const raw_symtab = try self.preadShdrContentsAlloc(gpa, io, handle, index);
         defer gpa.free(raw_symtab);
-        const nsyms = math.divExact(usize, raw_symtab.len, @sizeOf(elf.Elf64_Sym)) catch {
+        const nsyms = math.divExact(usize, raw_symtab.len, @sizeOf(elf.Elf64.Sym)) catch {
             return diags.failParse(path, "symbol table not evenly divisible", .{});
         };
-        const symtab = @as([*]align(1) const elf.Elf64_Sym, @ptrCast(raw_symtab.ptr))[0..nsyms];
+        const symtab = @as([*]align(1) const elf.Elf64.Sym, @ptrCast(raw_symtab.ptr))[0..nsyms];
 
         const strtab_bias = @as(u32, @intCast(self.strtab.items.len));
         const strtab = try self.preadShdrContentsAlloc(gpa, io, handle, shdr.link);
@@ -203,10 +203,10 @@ pub fn parseCommon(
         for (symtab) |sym| {
             const out_sym = self.symtab.addOneAssumeCapacity();
             out_sym.* = sym;
-            out_sym.st_name = if (sym.st_name == 0 and sym.st_type() == @backingInt(elf.STT.SECTION))
-                shdrs[sym.st_shndx].name
+            out_sym.name = if (sym.name == 0 and sym.info.type == .SECTION)
+                shdrs[sym.shndx].name
             else
-                sym.st_name + strtab_bias;
+                sym.name + strtab_bias;
         }
     }
 }
@@ -319,11 +319,11 @@ fn initAtoms(
                 }
                 const group_info_sym = self.symtab.items[shdr.info];
                 const group_signature = blk: {
-                    if (group_info_sym.st_name == 0 and group_info_sym.st_type() == @backingInt(elf.STT.SECTION)) {
-                        const sym_shdr = shdrs[group_info_sym.st_shndx];
+                    if (group_info_sym.name == 0 and group_info_sym.info.type == .SECTION) {
+                        const sym_shdr = shdrs[group_info_sym.shndx];
                         break :blk sym_shdr.name;
                     }
-                    break :blk group_info_sym.st_name;
+                    break :blk group_info_sym.name;
                 };
 
                 const shndx: u32 = @intCast(i);
@@ -436,14 +436,14 @@ fn initSymbols(
     for (self.symtab.items, 0..) |sym, i| {
         const index = self.addSymbolAssumeCapacity();
         const sym_ptr = &self.symbols.items[index];
-        sym_ptr.value = @intCast(sym.st_value);
-        sym_ptr.name_offset = sym.st_name;
+        sym_ptr.value = @intCast(sym.value);
+        sym_ptr.name_offset = sym.name;
         sym_ptr.esym_index = @intCast(i);
         sym_ptr.extra_index = self.addSymbolExtraAssumeCapacity(.{});
         sym_ptr.version_index = if (i >= first_global) default_sym_version else .LOCAL;
-        sym_ptr.flags.weak = sym.st_bind() == @backingInt(elf.STB.WEAK);
-        if (sym.st_shndx != elf.SHN_ABS and sym.st_shndx != elf.SHN_COMMON) {
-            sym_ptr.ref = .{ .index = self.atoms_indexes.items[sym.st_shndx], .file = self.index };
+        sym_ptr.flags.weak = sym.info.bind == .WEAK;
+        if (sym.shndx != elf.SHN_ABS and sym.shndx != elf.SHN_COMMON) {
+            sym_ptr.ref = .{ .index = self.atoms_indexes.items[sym.shndx], .file = self.index };
         }
     }
 }
@@ -645,9 +645,9 @@ pub fn resolveSymbols(self: *Object, elf_file: *Elf) !void {
         }
         resolv.* = gop.index;
 
-        if (esym.st_shndx == elf.SHN_UNDEF) continue;
-        if (esym.st_shndx != elf.SHN_ABS and esym.st_shndx != elf.SHN_COMMON) {
-            const atom_index = self.atoms_indexes.items[esym.st_shndx];
+        if (esym.shndx == elf.SHN_UNDEF) continue;
+        if (esym.shndx != elf.SHN_ABS and esym.shndx != elf.SHN_COMMON) {
+            const atom_index = self.atoms_indexes.items[esym.shndx];
             const atom_ptr = self.atom(atom_index) orelse continue;
             if (!atom_ptr.alive) continue;
         }
@@ -667,12 +667,12 @@ pub fn claimUnresolved(self: *Object, elf_file: *Elf) void {
     for (self.globals(), 0..) |*sym, i| {
         const esym_index = @as(u32, @intCast(first_global + i));
         const esym = self.symtab.items[esym_index];
-        if (esym.st_shndx != elf.SHN_UNDEF) continue;
+        if (esym.shndx != elf.SHN_UNDEF) continue;
         if (elf_file.symbol(self.resolveSymbol(esym_index, elf_file)) != null) continue;
 
         const is_import = blk: {
             if (!elf_file.isEffectivelyDynLib()) break :blk false;
-            const vis: elf.STV = @fromBackingInt(@intCast(@as(u3, @truncate(esym.st_other))));
+            const vis: elf.STV = esym.other.visibility;
             if (vis == .HIDDEN) break :blk false;
             break :blk true;
         };
@@ -694,7 +694,7 @@ pub fn claimUnresolvedRelocatable(self: *Object, elf_file: *Elf) void {
     for (self.globals(), 0..) |*sym, i| {
         const esym_index = @as(u32, @intCast(first_global + i));
         const esym = self.symtab.items[esym_index];
-        if (esym.st_shndx != elf.SHN_UNDEF) continue;
+        if (esym.shndx != elf.SHN_UNDEF) continue;
         if (elf_file.symbol(self.resolveSymbol(esym_index, elf_file)) != null) continue;
 
         sym.value = 0;
@@ -712,13 +712,13 @@ pub fn markLive(self: *Object, elf_file: *Elf) void {
     for (0..self.globals().len) |i| {
         const esym_idx = first_global + i;
         const esym = self.symtab.items[esym_idx];
-        if (esym.st_bind() == @backingInt(elf.STB.WEAK)) continue;
+        if (esym.info.bind == .WEAK) continue;
 
         const ref = self.resolveSymbol(@intCast(esym_idx), elf_file);
         const sym = elf_file.symbol(ref) orelse continue;
         const file = sym.file(elf_file).?;
-        const should_keep = esym.st_shndx == elf.SHN_UNDEF or
-            (esym.st_shndx == elf.SHN_COMMON and sym.elfSym(elf_file).st_shndx != elf.SHN_COMMON);
+        const should_keep = esym.shndx == elf.SHN_UNDEF or
+            (esym.shndx == elf.SHN_COMMON and sym.elfSym(elf_file).shndx != elf.SHN_COMMON);
         if (should_keep and !file.isAlive()) {
             file.setAlive();
             file.markLive(elf_file);
@@ -744,7 +744,7 @@ pub fn markImportsExports(self: *Object, elf_file: *Elf) void {
         const sym = elf_file.symbol(ref) orelse continue;
         const file = sym.file(elf_file).?;
         if (sym.version_index == elf.Versym.LOCAL) continue;
-        const vis: elf.STV = @fromBackingInt(@intCast(@as(u3, @truncate(sym.elfSym(elf_file).st_other))));
+        const vis: elf.STV = sym.elfSym(elf_file).other.visibility;
         if (vis == .HIDDEN) continue;
         if (file == .shared_object and !sym.isAbs(elf_file)) {
             sym.flags.import = true;
@@ -771,12 +771,12 @@ pub fn checkDuplicates(self: *Object, dupes: anytype, elf_file: *Elf) error{OutO
         const ref_file = ref_sym.file(elf_file).?;
 
         if (self.index == ref_file.index() or
-            esym.st_shndx == elf.SHN_UNDEF or
-            esym.st_bind() == @backingInt(elf.STB.WEAK) or
-            esym.st_shndx == elf.SHN_COMMON) continue;
+            esym.shndx == elf.SHN_UNDEF or
+            esym.info.bind == .WEAK or
+            esym.shndx == elf.SHN_COMMON) continue;
 
-        if (esym.st_shndx != elf.SHN_ABS) {
-            const atom_index = self.atoms_indexes.items[esym.st_shndx];
+        if (esym.shndx != elf.SHN_ABS) {
+            const atom_index = self.atoms_indexes.items[esym.shndx];
             const atom_ptr = self.atom(atom_index) orelse continue;
             if (!atom_ptr.alive) continue;
         }
@@ -922,14 +922,14 @@ pub fn resolveMergeSubsections(self: *Object, elf_file: *Elf) error{
 
     for (self.symtab.items, 0..) |*esym, idx| {
         const sym = &self.symbols.items[idx];
-        if (esym.st_shndx == elf.SHN_COMMON or esym.st_shndx == elf.SHN_UNDEF or esym.st_shndx == elf.SHN_ABS) continue;
+        if (esym.shndx == elf.SHN_COMMON or esym.shndx == elf.SHN_UNDEF or esym.shndx == elf.SHN_ABS) continue;
 
-        const imsec_index = self.input_merge_sections_indexes.items[esym.st_shndx];
+        const imsec_index = self.input_merge_sections_indexes.items[esym.shndx];
         const imsec = self.inputMergeSection(imsec_index) orelse continue;
         if (imsec.offsets.items.len == 0) continue;
-        const res = imsec.findSubsection(@intCast(esym.st_value)) orelse {
+        const res = imsec.findSubsection(@intCast(esym.value)) orelse {
             var err = try diags.addErrorWithNotes(2);
-            try err.addMsg("invalid symbol value: {x}", .{esym.st_value});
+            try err.addMsg("invalid symbol value: {x}", .{esym.value});
             err.addNote("for symbol {s}", .{sym.name(elf_file)});
             err.addNote("in {f}", .{self.fmtPath()});
             return error.AlreadyReported;
@@ -947,13 +947,13 @@ pub fn resolveMergeSubsections(self: *Object, elf_file: *Elf) error{
         const relocs = self.relocs.items[extras.rel_index..][0..extras.rel_count];
         for (relocs) |*rel| {
             const esym = self.symtab.items[rel.info.sym];
-            if (esym.st_type() != @backingInt(elf.STT.SECTION)) continue;
+            if (esym.info.type != .SECTION) continue;
 
-            const imsec_index = self.input_merge_sections_indexes.items[esym.st_shndx];
+            const imsec_index = self.input_merge_sections_indexes.items[esym.shndx];
             const imsec = self.inputMergeSection(imsec_index) orelse continue;
             if (imsec.offsets.items.len == 0) continue;
             const msec = elf_file.mergeSection(imsec.merge_section_index);
-            const res = imsec.findSubsection(@intCast(@as(i64, @intCast(esym.st_value)) + rel.addend)) orelse {
+            const res = imsec.findSubsection(@intCast(@as(i64, @intCast(esym.value)) + rel.addend)) orelse {
                 var err = try diags.addErrorWithNotes(1);
                 try err.addMsg("invalid relocation at offset 0x{x}", .{rel.offset});
                 err.addNote("in {f}:{s}", .{ self.fmtPath(), atom_ptr.name(elf_file) });
@@ -985,7 +985,7 @@ pub fn convertCommonSymbols(self: *Object, elf_file: *Elf) !void {
     for (self.globals(), self.symbols_resolver.items, 0..) |*sym, resolv, i| {
         const esym_idx = @as(u32, @intCast(first_global + i));
         const esym = self.symtab.items[esym_idx];
-        if (esym.st_shndx != elf.SHN_COMMON) continue;
+        if (esym.shndx != elf.SHN_COMMON) continue;
         if (elf_file.resolver.get(resolv).?.file != self.index) continue;
 
         const comp = elf_file.base.comp;
@@ -1000,7 +1000,7 @@ pub fn convertCommonSymbols(self: *Object, elf_file: *Elf) !void {
         if (is_tls) sh_flags = @fromBackingInt(@backingInt(sh_flags) | @backingInt(elf.SHF{ .TLS = true }));
         const shndx = @as(u32, @intCast(self.shdrs.items.len));
         const shdr = try self.shdrs.addOne(gpa);
-        const sh_size = math.cast(usize, esym.st_size) orelse return error.Overflow;
+        const sh_size = math.cast(usize, esym.size) orelse return error.Overflow;
         shdr.* = .{
             .name = name_offset,
             .type = .NOBITS,
@@ -1010,15 +1010,15 @@ pub fn convertCommonSymbols(self: *Object, elf_file: *Elf) !void {
             .size = sh_size,
             .link = 0,
             .info = 0,
-            .addralign = esym.st_value,
+            .addralign = esym.value,
             .entsize = 0,
         };
 
         const atom_index = try self.addAtom(gpa, .{
             .name = name_offset,
             .shndx = shndx,
-            .size = esym.st_size,
-            .alignment = Alignment.fromNonzeroByteUnits(esym.st_value),
+            .size = esym.size,
+            .alignment = Alignment.fromNonzeroByteUnits(esym.value),
         });
         try self.atoms_indexes.append(gpa, atom_index);
 
@@ -1128,8 +1128,8 @@ pub fn updateArSymtab(self: Object, ar_symtab: *Archive.ArSymtab, elf_file: *Elf
     try ar_symtab.symtab.ensureUnusedCapacity(gpa, self.symtab.items.len - start);
 
     for (self.symtab.items[start..]) |sym| {
-        if (sym.st_shndx == elf.SHN_UNDEF) continue;
-        const off = try ar_symtab.strtab.insert(gpa, self.getString(sym.st_name));
+        if (sym.shndx == elf.SHN_UNDEF) continue;
+        const off = try ar_symtab.strtab.insert(gpa, self.getString(sym.name));
         ar_symtab.symtab.appendAssumeCapacity(.{ .off = off, .file_index = self.index });
     }
 }
@@ -1178,9 +1178,9 @@ pub fn updateSymtabSize(self: *Object, elf_file: *Elf) void {
     for (self.locals()) |*local| {
         if (!isAlive(local, elf_file)) continue;
         const esym = local.elfSym(elf_file);
-        switch (esym.st_type()) {
-            @backingInt(elf.STT.SECTION) => continue,
-            @backingInt(elf.STT.NOTYPE) => if (esym.st_shndx == elf.SHN_UNDEF) continue,
+        switch (esym.info.type) {
+            .SECTION => continue,
+            .NOTYPE => if (esym.shndx == elf.SHN_UNDEF) continue,
             else => {},
         }
         local.flags.output_symtab = true;
@@ -1210,7 +1210,7 @@ pub fn writeSymtab(self: *Object, elf_file: *Elf) void {
     for (self.locals()) |local| {
         const idx = local.outputSymtabIndex(elf_file) orelse continue;
         const out_sym = &elf_file.symtab.items[idx];
-        out_sym.st_name = @intCast(elf_file.strtab.items.len);
+        out_sym.name = @intCast(elf_file.strtab.items.len);
         elf_file.strtab.appendSliceAssumeCapacity(local.name(elf_file));
         elf_file.strtab.appendAssumeCapacity(0);
         local.setOutputSym(elf_file, out_sym);
@@ -1225,7 +1225,7 @@ pub fn writeSymtab(self: *Object, elf_file: *Elf) void {
         elf_file.strtab.appendSliceAssumeCapacity(global.name(elf_file));
         elf_file.strtab.appendAssumeCapacity(0);
         const out_sym = &elf_file.symtab.items[idx];
-        out_sym.st_name = st_name;
+        out_sym.name = st_name;
         global.setOutputSym(elf_file, out_sym);
     }
 }

@@ -254,7 +254,7 @@ pub fn searchSymtab(ef: *ElfFile, gpa: Allocator, vaddr: u64) error{
 
     switch (ef.is_64) {
         inline true, false => |is_64| {
-            const Sym = if (is_64) elf.Elf64_Sym else elf.Elf32_Sym;
+            const Sym = if (is_64) elf.Elf64.Sym else elf.Elf32.Sym;
             if (symtab.entry_size != @sizeOf(Sym)) return error.BadSymtab;
             const symbols: []align(1) const Sym = @ptrCast(symtab.bytes);
             if (ef.symbol_search_table == null) {
@@ -272,7 +272,7 @@ pub fn searchSymtab(ef: *ElfFile, gpa: Allocator, vaddr: u64) error{
                     // the logic in `buildSymbolSearchTable` which sorts by *end* address.
                     var sym = ctx.symbols[sym_index];
                     if (ctx.swap_endian) std.mem.byteSwap(Sym, &sym);
-                    const sym_end = sym.st_value + sym.st_size;
+                    const sym_end = sym.value + sym.size;
                     return ctx.target >= sym_end;
                 }
             };
@@ -284,9 +284,9 @@ pub fn searchSymtab(ef: *ElfFile, gpa: Allocator, vaddr: u64) error{
             if (sym_index_index == search_table.len) return .unknown;
             var sym = symbols[search_table[sym_index_index]];
             if (swap_endian) std.mem.byteSwap(Sym, &sym);
-            if (vaddr < sym.st_value or vaddr >= sym.st_value + sym.st_size) return .unknown;
+            if (vaddr < sym.value or vaddr >= sym.value + sym.size) return .unknown;
             return .{
-                .name = std.mem.sliceTo(strtab[sym.st_name..], 0),
+                .name = std.mem.sliceTo(strtab[sym.name..], 0),
                 .compile_unit_name = null,
                 .source_location = null,
             };
@@ -306,8 +306,8 @@ fn buildSymbolSearchTable(gpa: Allocator, endian: Endian, comptime Sym: type, sy
     for (symbols, 0..) |sym_orig, sym_index| {
         var sym = sym_orig;
         if (swap_endian) std.mem.byteSwap(Sym, &sym);
-        if (sym.st_name == 0) continue;
-        if (sym.st_shndx == elf.SHN_UNDEF) continue;
+        if (sym.name == 0) continue;
+        if (sym.shndx == elf.SHN_UNDEF) continue;
         try result.append(gpa, sym_index);
     }
 
@@ -322,8 +322,8 @@ fn buildSymbolSearchTable(gpa: Allocator, endian: Endian, comptime Sym: type, sy
                 std.mem.byteSwap(Sym, &lhs_sym);
                 std.mem.byteSwap(Sym, &rhs_sym);
             }
-            const lhs_val = lhs_sym.st_value + lhs_sym.st_size;
-            const rhs_val = rhs_sym.st_value + rhs_sym.st_size;
+            const lhs_val = lhs_sym.value + lhs_sym.size;
+            const rhs_val = rhs_sym.value + rhs_sym.size;
             return lhs_val < rhs_val;
         }
     };

@@ -594,11 +594,11 @@ fn reportUndefined(
         inline else => |x| x.symtab.items[rel.info.sym],
     };
     const esym = sym.elfSym(elf_file);
-    if (rel_esym.st_shndx == elf.SHN_UNDEF and
-        rel_esym.st_bind() == @backingInt(elf.STB.GLOBAL) and
+    if (rel_esym.shndx == elf.SHN_UNDEF and
+        rel_esym.info.bind == .GLOBAL and
         sym.esym_index > 0 and
         !sym.flags.import and
-        esym.st_shndx == elf.SHN_UNDEF)
+        esym.shndx == elf.SHN_UNDEF)
     {
         const idx = switch (file_ptr) {
             .zig_object => |x| x.symbols_resolver.items[rel.info.sym & ZigObject.symbol_mask],
@@ -1228,11 +1228,11 @@ const x86_64 = struct {
             .GOTOFF64 => try writer.writeInt(i64, S + A - GOT, .little),
             .GOTPC64 => try writer.writeInt(i64, GOT + A, .little),
             .SIZE32 => {
-                const size = @as(i64, @intCast(target.elfSym(elf_file).st_size));
+                const size = @as(i64, @intCast(target.elfSym(elf_file).size));
                 try writer.writeInt(u32, @bitCast(@as(i32, @intCast(size + A))), .little);
             },
             .SIZE64 => {
-                const size = @as(i64, @intCast(target.elfSym(elf_file).st_size));
+                const size = @as(i64, @intCast(target.elfSym(elf_file).size));
                 try writer.writeInt(i64, @intCast(size + A), .little);
             },
             else => try atom.reportUnhandledRelocError(rel, elf_file),

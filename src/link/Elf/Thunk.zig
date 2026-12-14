@@ -47,12 +47,12 @@ pub fn writeSymtab(thunk: Thunk, elf_file: *Elf) void {
         elf_file.strtab.appendSliceAssumeCapacity("$thunk");
         elf_file.strtab.appendAssumeCapacity(0);
         elf_file.symtab.items[ilocal] = .{
-            .st_name = st_name,
-            .st_info = @backingInt(elf.STT.FUNC),
-            .st_other = 0,
-            .st_shndx = @intCast(thunk.output_section_index),
-            .st_value = @intCast(thunk.targetAddress(ref, elf_file)),
-            .st_size = trampolineSize(cpu_arch),
+            .name = st_name,
+            .info = .{ .type = .FUNC, .bind = .LOCAL },
+            .other = @fromBackingInt(0),
+            .shndx = @intCast(thunk.output_section_index),
+            .value = @intCast(thunk.targetAddress(ref, elf_file)),
+            .size = trampolineSize(cpu_arch),
         };
     }
 }

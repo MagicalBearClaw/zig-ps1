@@ -37,7 +37,7 @@ pub fn lookup(vername: []const u8, name: []const u8) usize {
     if (base == maxInt(usize)) return 0;
 
     var maybe_strings: ?[*:0]u8 = null;
-    var maybe_syms: ?[*]elf.Sym = null;
+    var maybe_syms: ?[*]elf.ElfN.Sym = null;
     var maybe_hashtab: ?[*]linux.Elf_Symndx = null;
     var maybe_versym: ?[*]elf.Versym = null;
     var maybe_verdef: ?*elf.Verdef = null;
@@ -67,16 +67,16 @@ pub fn lookup(vername: []const u8, name: []const u8) usize {
 
     var i: usize = 0;
     while (i < hashtab[1]) : (i += 1) {
-        if (0 == (@as(u32, 1) << @as(u5, @intCast(syms[i].st_info & 0xf))) & OK_TYPES) continue;
-        if (0 == (@as(u32, 1) << @as(u5, @intCast(syms[i].st_info >> 4))) & OK_BINDS) continue;
-        if (0 == syms[i].st_shndx) continue;
-        const sym_name = @as([*:0]u8, @ptrCast(strings + syms[i].st_name));
+        if (0 == (@as(u32, 1) << @as(u5, @backingInt(syms[i].info.type))) & OK_TYPES) continue;
+        if (0 == (@as(u32, 1) << @as(u5, @backingInt(syms[i].info.bind))) & OK_BINDS) continue;
+        if (0 == syms[i].shndx) continue;
+        const sym_name = @as([*:0]u8, @ptrCast(strings + syms[i].name));
         if (!mem.eql(u8, name, mem.sliceTo(sym_name, 0))) continue;
         if (maybe_versym) |versym| {
             if (!checkver(maybe_verdef.?, versym[i], vername, strings))
                 continue;
         }
-        return base +% syms[i].st_value;
+        return base +% syms[i].value;
     }
 
     return 0;

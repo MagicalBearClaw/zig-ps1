@@ -51,7 +51,7 @@ default_sym_version: elf.Versym,
 /// .shstrtab buffer
 shstrtab: std.ArrayList(u8) = .empty,
 /// .symtab buffer
-symtab: std.ArrayList(elf.Elf64_Sym) = .empty,
+symtab: std.ArrayList(elf.Elf64.Sym) = .empty,
 /// .strtab buffer
 strtab: std.ArrayList(u8) = .empty,
 /// Dynamic symbol table. Only populated and emitted when linking dynamically.
@@ -1189,7 +1189,7 @@ fn parseDso(
     for (parsed.symtab, parsed.symbols, parsed.versyms, 0..) |esym, sym, versym, i| {
         const out_sym_index = so.addSymbolAssumeCapacity();
         const out_sym = &so.symbols.items[out_sym_index];
-        out_sym.value = @intCast(esym.st_value);
+        out_sym.value = @intCast(esym.value);
         out_sym.name_offset = sym.mangled_name;
         out_sym.ref = .{ .index = 0, .file = 0 };
         out_sym.esym_index = @intCast(i);
@@ -2005,8 +2005,8 @@ fn initSyntheticSections(self: *Elf) !void {
                 .name = try self.insertShString(".dynsym"),
                 .flags = elf.SHF_ALLOC,
                 .type = @backingInt(elf.SHT.DYNSYM),
-                .addralign = @alignOf(elf.Elf64_Sym),
-                .entsize = @sizeOf(elf.Elf64_Sym),
+                .addralign = @alignOf(elf.Elf64.Sym),
+                .entsize = @sizeOf(elf.Elf64.Sym),
                 .info = 1,
             });
         }
@@ -2066,8 +2066,8 @@ pub fn initSymtab(self: *Elf) !void {
         self.section_indexes.symtab = try self.addSection(.{
             .name = try self.insertShString(".symtab"),
             .type = @backingInt(elf.SHT.SYMTAB),
-            .addralign = if (small_ptr) @alignOf(elf.Elf32_Sym) else @alignOf(elf.Elf64_Sym),
-            .entsize = if (small_ptr) @sizeOf(elf.Elf32_Sym) else @sizeOf(elf.Elf64_Sym),
+            .addralign = if (small_ptr) @alignOf(elf.Elf32.Sym) else @alignOf(elf.Elf64.Sym),
+            .entsize = if (small_ptr) @sizeOf(elf.Elf32.Sym) else @sizeOf(elf.Elf64.Sym),
         });
     }
     if (self.section_indexes.strtab == null) {
@@ -3075,8 +3075,8 @@ pub fn updateSymtabSize(self: *Elf) !void {
     symtab_shdr.link = self.section_indexes.strtab.?;
 
     const sym_size: u64 = switch (self.ptr_width) {
-        .p32 => @sizeOf(elf.Elf32_Sym),
-        .p64 => @sizeOf(elf.Elf64_Sym),
+        .p32 => @sizeOf(elf.Elf32.Sym),
+        .p64 => @sizeOf(elf.Elf64.Sym),
     };
     const needed_size = (nlocals + nglobals) * sym_size;
     symtab_shdr.size = needed_size;
@@ -3238,8 +3238,8 @@ pub fn writeSymtab(self: *Elf) !void {
     const symtab_shdr = slice.items(.shdr)[self.section_indexes.symtab.?];
     const strtab_shdr = slice.items(.shdr)[self.section_indexes.strtab.?];
     const sym_size: u64 = switch (self.ptr_width) {
-        .p32 => @sizeOf(elf.Elf32_Sym),
-        .p64 => @sizeOf(elf.Elf64_Sym),
+        .p32 => @sizeOf(elf.Elf32.Sym),
+        .p64 => @sizeOf(elf.Elf64.Sym),
     };
     const nsyms = try self.cast(usize, @divExact(symtab_shdr.size, sym_size));
 
@@ -3263,12 +3263,12 @@ pub fn writeSymtab(self: *Elf) !void {
     for (slice.items(.shdr), 0..) |shdr, shndx| {
         const out_sym = &self.symtab.items[shndx];
         out_sym.* = .{
-            .st_name = 0,
-            .st_value = shdr.addr,
-            .st_info = if (shdr.type == .NULL) @backingInt(elf.STT.NOTYPE) else @backingInt(elf.STT.SECTION),
-            .st_shndx = @intCast(shndx),
-            .st_size = 0,
-            .st_other = 0,
+            .name = 0,
+            .value = shdr.addr,
+            .info = .{ .type = if (shdr.type == .NULL) .NOTYPE else .SECTION, .bind = .LOCAL },
+            .shndx = @intCast(shndx),
+            .size = 0,
+            .other = @fromBackingInt(0),
         };
     }
 
@@ -3309,25 +3309,25 @@ pub fn writeSymtab(self: *Elf) !void {
     const foreign_endian = self.getTarget().cpu.arch.endian() != builtin.cpu.arch.endian();
     switch (self.ptr_width) {
         .p32 => {
-            const buf = try gpa.alloc(elf.Elf32_Sym, self.symtab.items.len);
+            const buf = try gpa.alloc(elf.Elf32.Sym, self.symtab.items.len);
             defer gpa.free(buf);
 
             for (buf, self.symtab.items) |*out, sym| {
                 out.* = .{
-                    .st_name = sym.st_name,
-                    .st_info = sym.st_info,
-                    .st_other = sym.st_other,
-                    .st_shndx = sym.st_shndx,
-                    .st_value = @intCast(sym.st_value),
-                    .st_size = @intCast(sym.st_size),
+                    .name = sym.name,
+                    .info = sym.info,
+                    .other = sym.other,
+                    .shndx = sym.shndx,
+                    .value = @intCast(sym.value),
+                    .size = @intCast(sym.size),
                 };
-                if (foreign_endian) mem.byteSwap(elf.Elf32_Sym, out);
+                if (foreign_endian) mem.byteSwap(elf.Elf32.Sym, out);
             }
             try self.pwriteAll(@ptrCast(buf), symtab_shdr.offset);
         },
         .p64 => {
             if (foreign_endian) {
-                for (self.symtab.items) |*sym| mem.byteSwap(elf.Elf64_Sym, sym);
+                for (self.symtab.items) |*sym| mem.byteSwap(elf.Elf64.Sym, sym);
             }
             try self.pwriteAll(@ptrCast(self.symtab.items), symtab_shdr.offset);
         },
@@ -4113,13 +4113,13 @@ pub const SymtabCtx = struct {
     }
 };
 
-pub const null_sym = elf.Elf64_Sym{
-    .st_name = 0,
-    .st_info = 0,
-    .st_other = 0,
-    .st_shndx = 0,
-    .st_value = 0,
-    .st_size = 0,
+pub const null_sym = elf.Elf64.Sym{
+    .name = 0,
+    .info = @fromBackingInt(0),
+    .other = @fromBackingInt(0),
+    .shndx = 0,
+    .value = 0,
+    .size = 0,
 };
 
 pub const null_shdr = elf.Elf64.Shdr{

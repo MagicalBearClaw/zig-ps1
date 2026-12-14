@@ -599,12 +599,12 @@ pub const GotSection = struct {
             const st_value = entry.address(elf_file);
             const st_size: u64 = entry.len() * elf_file.archPtrWidthBytes();
             elf_file.symtab.items[ilocal] = .{
-                .st_name = st_name,
-                .st_info = @backingInt(elf.STT.OBJECT),
-                .st_other = 0,
-                .st_shndx = @intCast(elf_file.section_indexes.got.?),
-                .st_value = @intCast(st_value),
-                .st_size = st_size,
+                .name = st_name,
+                .info = .{ .type = .OBJECT, .bind = .LOCAL },
+                .other = @fromBackingInt(0),
+                .shndx = @intCast(elf_file.section_indexes.got.?),
+                .value = @intCast(st_value),
+                .size = st_size,
             };
         }
     }
@@ -735,12 +735,12 @@ pub const PltSection = struct {
             elf_file.strtab.appendSliceAssumeCapacity("$plt");
             elf_file.strtab.appendAssumeCapacity(0);
             elf_file.symtab.items[ilocal] = .{
-                .st_name = st_name,
-                .st_info = @backingInt(elf.STT.FUNC),
-                .st_other = 0,
-                .st_shndx = @intCast(elf_file.section_indexes.plt.?),
-                .st_value = @intCast(sym.pltAddress(elf_file)),
-                .st_size = entrySize(cpu_arch),
+                .name = st_name,
+                .info = .{ .type = .FUNC, .bind = .LOCAL },
+                .other = @fromBackingInt(0),
+                .shndx = @intCast(elf_file.section_indexes.plt.?),
+                .value = @intCast(sym.pltAddress(elf_file)),
+                .size = entrySize(cpu_arch),
             };
         }
     }
@@ -939,12 +939,12 @@ pub const PltGotSection = struct {
             elf_file.strtab.appendSliceAssumeCapacity("$pltgot");
             elf_file.strtab.appendAssumeCapacity(0);
             elf_file.symtab.items[ilocal] = .{
-                .st_name = st_name,
-                .st_info = @backingInt(elf.STT.FUNC),
-                .st_other = 0,
-                .st_shndx = @intCast(elf_file.section_indexes.plt_got.?),
-                .st_value = @intCast(sym.pltGotAddress(elf_file)),
-                .st_size = 16,
+                .name = st_name,
+                .info = .{ .type = .FUNC, .bind = .LOCAL },
+                .other = @fromBackingInt(0),
+                .shndx = @intCast(elf_file.section_indexes.plt_got.?),
+                .value = @intCast(sym.pltGotAddress(elf_file)),
+                .size = 16,
             };
         }
     }
@@ -1037,7 +1037,7 @@ pub const CopyRelSection = struct {
             const alignment = try symbol.dsoAlignment(elf_file);
             symbol.value = @intCast(mem.alignForward(u64, shdr.size, alignment));
             shdr.addralign = @max(shdr.addralign, alignment);
-            shdr.size = @as(u64, @intCast(symbol.value)) + symbol.elfSym(elf_file).st_size;
+            shdr.size = @as(u64, @intCast(symbol.value)) + symbol.elfSym(elf_file).size;
 
             const aliases = shared_object.symbolAliases(ref.index, elf_file);
             for (aliases) |alias| {
@@ -1138,7 +1138,7 @@ pub const DynsymSection = struct {
     }
 
     pub fn size(dynsym: DynsymSection) usize {
-        return dynsym.count() * @sizeOf(elf.Elf64_Sym);
+        return dynsym.count() * @sizeOf(elf.Elf64.Sym);
     }
 
     pub fn count(dynsym: DynsymSection) u32 {
@@ -1149,9 +1149,9 @@ pub const DynsymSection = struct {
         try writer.writeStruct(Elf.null_sym, .little);
         for (dynsym.entries.items) |entry| {
             const sym = elf_file.symbol(entry.ref).?;
-            var out_sym: elf.Elf64_Sym = Elf.null_sym;
+            var out_sym: elf.Elf64.Sym = Elf.null_sym;
             sym.setOutputSym(elf_file, &out_sym);
-            out_sym.st_name = entry.off;
+            out_sym.name = entry.off;
             try writer.writeStruct(out_sym, .little);
         }
     }

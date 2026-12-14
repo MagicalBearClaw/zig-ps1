@@ -151,7 +151,7 @@ const ElfDynLibError = error{
 
 pub const ElfDynLib = struct {
     strings: [*:0]u8,
-    syms: [*]elf.Sym,
+    syms: [*]elf.ElfN.Sym,
     hash_table: HashTable,
     versym: ?[*]elf.Versym,
     verdef: ?*elf.Verdef,
@@ -317,7 +317,7 @@ pub const ElfDynLib = struct {
         }
 
         var maybe_strings: ?[*:0]u8 = null;
-        var maybe_syms: ?[*]elf.Sym = null;
+        var maybe_syms: ?[*]elf.ElfN.Sym = null;
         var maybe_hashtab: ?[*]posix.Elf_Symndx = null;
         var maybe_gnu_hash: ?*elf.gnu_hash.Header = null;
         var maybe_versym: ?[*]elf.Versym = null;
@@ -441,15 +441,15 @@ pub const ElfDynLib = struct {
             .dt_hash => |hashtab| {
                 var i: usize = 0;
                 while (i < hashtab[1]) : (i += 1) {
-                    if (0 == (@as(u32, 1) << @as(u5, @intCast(self.syms[i].st_info & 0xf))) & OK_TYPES) continue;
-                    if (0 == (@as(u32, 1) << @as(u5, @intCast(self.syms[i].st_info >> 4))) & OK_BINDS) continue;
-                    if (0 == self.syms[i].st_shndx) continue;
-                    if (!mem.eql(u8, name, mem.sliceTo(self.strings + self.syms[i].st_name, 0))) continue;
+                    if (0 == (@as(u32, 1) << @as(u5, @backingInt(self.syms[i].info.type))) & OK_TYPES) continue;
+                    if (0 == (@as(u32, 1) << @as(u5, @backingInt(self.syms[i].info.bind))) & OK_BINDS) continue;
+                    if (0 == self.syms[i].shndx) continue;
+                    if (!mem.eql(u8, name, mem.sliceTo(self.strings + self.syms[i].name, 0))) continue;
                     if (maybe_versym) |versym| {
                         if (!checkver(self.verdef.?, versym[i], vername, self.strings))
                             continue;
                     }
-                    return @intFromPtr(self.memory.ptr) + self.syms[i].st_value;
+                    return @intFromPtr(self.memory.ptr) + self.syms[i].value;
                 }
             },
             .dt_gnu_hash => |gnu_hash_header| {
@@ -494,11 +494,11 @@ pub const ElfDynLib = struct {
                     const symbol_index = current_index + gnu_hash_header.symoffset;
                     const symbol = self.syms[symbol_index];
 
-                    if (0 == (@as(u32, 1) << @as(u5, @intCast(symbol.st_info & 0xf))) & OK_TYPES) continue;
-                    if (0 == (@as(u32, 1) << @as(u5, @intCast(symbol.st_info >> 4))) & OK_BINDS) continue;
-                    if (0 == symbol.st_shndx) continue;
+                    if (0 == (@as(u32, 1) << @as(u5, @backingInt(symbol.info.type))) & OK_TYPES) continue;
+                    if (0 == (@as(u32, 1) << @as(u5, @backingInt(symbol.info.bind))) & OK_BINDS) continue;
+                    if (0 == symbol.shndx) continue;
 
-                    const symbol_name = mem.sliceTo(self.strings + symbol.st_name, 0);
+                    const symbol_name = mem.sliceTo(self.strings + symbol.name, 0);
                     if (!mem.eql(u8, name, symbol_name)) {
                         continue;
                     }
@@ -509,7 +509,7 @@ pub const ElfDynLib = struct {
                         }
                     }
 
-                    return @intFromPtr(self.memory.ptr) + symbol.st_value;
+                    return @intFromPtr(self.memory.ptr) + symbol.value;
                 }
             },
         }

@@ -1,6 +1,6 @@
 index: File.Index,
 
-symtab: std.ArrayList(elf.Elf64_Sym) = .empty,
+symtab: std.ArrayList(elf.Elf64.Sym) = .empty,
 strtab: std.ArrayList(u8) = .empty,
 
 symbols: std.ArrayList(Symbol) = .empty,
@@ -46,12 +46,12 @@ fn newSymbolAssumeCapacity(self: *LinkerDefined, name_off: u32, elf_file: *Elf) 
     const esym_index: u32 = @intCast(self.symtab.items.len);
     const esym = self.symtab.addOneAssumeCapacity();
     esym.* = .{
-        .st_name = name_off,
-        .st_info = @as(u8, @backingInt(elf.STB.WEAK)) << 4,
-        .st_other = @backingInt(elf.STV.HIDDEN),
-        .st_shndx = elf.SHN_ABS,
-        .st_value = 0,
-        .st_size = 0,
+        .name = name_off,
+        .info = .{ .type = .NOTYPE, .bind = .WEAK },
+        .other = .{ .visibility = .HIDDEN },
+        .shndx = elf.SHN_ABS,
+        .value = 0,
+        .size = 0,
     };
     const index = self.addSymbolAssumeCapacity();
     const symbol = &self.symbols.items[index];
@@ -179,7 +179,7 @@ pub fn resolveSymbols(self: *LinkerDefined, elf_file: *Elf) !void {
         }
         resolv.* = gop.index;
 
-        if (esym.st_shndx == elf.SHN_UNDEF) continue;
+        if (esym.shndx == elf.SHN_UNDEF) continue;
         if (elf_file.symbol(gop.ref.*) == null) {
             gop.ref.* = .{ .index = @intCast(i), .file = self.index };
             continue;
@@ -345,7 +345,7 @@ pub fn writeSymtab(self: *LinkerDefined, elf_file: *Elf) void {
         elf_file.strtab.appendSliceAssumeCapacity(global.name(elf_file));
         elf_file.strtab.appendAssumeCapacity(0);
         const out_sym = &elf_file.symtab.items[idx];
-        out_sym.st_name = st_name;
+        out_sym.name = st_name;
         global.setOutputSym(elf_file, out_sym);
     }
 }
