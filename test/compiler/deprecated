@@ -87,3 +87,29 @@ boat.zig:2:12: note: declared deprecated here
 whitebeard.zig:3:22: error: use of deprecated functionality
 boat.zig:2:12: note: declared deprecated here
 #}
+
+#write blackbeard.zig {
+const boat = @import("boat");
+pub fn buryTreasure() bool {
+    return comptime dingy();
+}
+fn dingy() bool {
+    return boat.float();
+}
+#}
+#update "blackbeard floats his boat at comptime"
+#check errors {
+boat.zig:2:12: error: deprecated
+blackbeard.zig:6:22: note: called at comptime here
+blackbeard.zig:3:26: note: called at comptime here
+whitebeard.zig:3:22: error: use of deprecated functionality
+boat.zig:2:12: note: declared deprecated here
+#}
+
+#write boat.zig {
+pub fn float() bool {
+    return true;
+}
+#}
+#update "the bubble pops, floating is cool again"
+#check stdout

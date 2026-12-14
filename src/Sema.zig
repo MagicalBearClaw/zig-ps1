@@ -4265,9 +4265,19 @@ fn zirDeprecated(sema: *Sema, block: *Block, extended: Zir.Inst.Extended.InstDat
     // particular declaration tripped the deprecated builtin at a particular source location. Later
     // when attaching compilation errors to the report, they will be filtered based on module
     // settings and the reference trace.
+
+    // ...unless we are in a comptime/inline call, in which case we can immediately check if the
+    // caller is allowed to use deprecated definitions.
     const src_node: std.zig.Ast.Node.Offset = @fromBackingInt(@bitCast(extended.operand));
-    if (sema.deprecated_use.offset == .unneeded)
-        sema.deprecated_use = block.nodeOffset(src_node);
+    const src = block.nodeOffset(src_node);
+
+    if (block.inlining) |inlining| {
+        const zcu = sema.pt.zcu;
+        const call_mod = inlining.call_src.module(zcu);
+        if (!call_mod.allow_deprecated) return sema.fail(block, src, "deprecated", .{});
+    } else {
+        if (sema.deprecated_use.offset == .unneeded) sema.deprecated_use = src;
+    }
 }
 
 fn zirValidateCType(sema: *Sema, block: *Block, extended: Zir.Inst.Extended.InstData) CompileError!void {
