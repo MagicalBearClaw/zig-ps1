@@ -345,6 +345,7 @@ pub fn main(init: process.Init.Minimal) !void {
                 configure_argv.appendAssumeCapacity(arg);
             } else if (mem.eql(u8, arg, "--system")) {
                 system_pkg_dir_path = nextArgOrFatal(args, &arg_i);
+                graph.system_package_mode = true;
 
                 try cached_passthru_configure.append(arena, @intCast(configure_argv.items.len));
                 configure_argv.appendAssumeCapacity(arg); // Intentionally "--system" only; not the path.

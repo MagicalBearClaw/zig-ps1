@@ -1226,8 +1226,12 @@ fn appendModuleFlags(
         try zig_args.ensureUnusedCapacity(gpa, 7);
 
         // -fno-allow-deprecated is the CLI default, and not inherited, so only pass the flag if true.
-        const allow_deprecated = m.flags2.allow_deprecated.toBool() orelse
-            graph.allow_deprecated orelse (m.owner != .root);
+        const allow_deprecated = a: {
+            if (graph.allow_deprecated) |b| break :a b;
+            if (graph.system_package_mode) break :a true;
+            if (m.flags2.allow_deprecated.toBool()) |b| break :a b;
+            break :a m.owner != .root;
+        };
         if (allow_deprecated) zig_args.appendAssumeCapacity("-fallow-deprecated");
 
         switch (m.flags.sanitize_c) {

@@ -1445,7 +1445,17 @@ Such a grace period has the key property that it allows a project's dependency t
 when your dependencies do it, it's not your problem.</p>
 <p><code>-fallow-deprecated</code> and <code>-fno-allow-deprecated</code> are also provided as
 command line options to <code>zig build</code>, which globally override the setting for entire
-dependency tree.</p>
+dependency tree. When doing {#link|System Packaging#}, the recommended <code>--system</code> command line option
+defaults all packages to <code>-fallow-deprecated</code>. Setting priority is:</p>
+<ol>
+<li>Explicit <code>-fallow-deprecated</code> or <code>-fno-allow-deprecated</code> passed to
+<code>zig build</code> (all modules).</li>
+<li>If <code>--system</code> is passed to <code>zig build</code>, then deprecations are
+allowed (all modules).</li>
+<li>Per-module {#syntax#}allow_deprecated{#endsyntax#} setting from <code>build.zig</code> logic.</li>
+<li>Modules created by root package disallow deprecations; modules created by dependencies allow
+deprecations.</li>
+</ol>
 {#header_close#}
 
 {#header_open|Recommended Release Workflow#}
@@ -1599,30 +1609,60 @@ chances for the genetic algorithm to stumble upon interesting inputs.</p>
 <p>TODO explain the concept of smiths and show the smith API</p>
 <p>Fuzzing is currently <strong>experimental</strong>.</p>
 {#header_close#}
-
 {#header_close#}
 
-  {#header_open|Build Server Protocol#}
-  <p>Advanced users, such as text editors, can run <code>zig build</code> in a child process and
-  pass <code>--listen=-</code> to enable the build server protocol in order to monitor and manage
-  build system state via stdin and stdout.</p>
-  <p>The protocol is documented in {#syntax#}std.zig.Server{#endsyntax#}.</p>
-  <p><strong>The build server protocol is not yet complete</strong>. When it reaches completion, the various
-  {#link|Tooling#} will be <a href="https://codeberg.org/ziglang/zig/issues/36497">extracted into
-  a separate monitor process</a>, demonstrating the versatility of the build server
-  protocol by using the same API that is available to third party projects.</p>
-  <p>Additionally, {#link|Compile#} steps will
-  <a href="https://github.com/ziglang/zig/issues/615">serve information about the compilation</a>
-  which will be multiplexed through the build server protocol.</p>
-  {#header_close#}
+{#header_open|Build Server Protocol#}
+<p>Advanced users, such as text editors, can run <code>zig build</code> in a child process and
+pass <code>--listen=-</code> to enable the build server protocol in order to monitor and manage
+build system state via stdin and stdout.</p>
+<p>The protocol is documented in {#syntax#}std.zig.Server{#endsyntax#}.</p>
+<p><strong>The build server protocol is not yet complete</strong>. When it reaches completion, the various
+{#link|Tooling#} will be <a href="https://codeberg.org/ziglang/zig/issues/36497">extracted into
+a separate monitor process</a>, demonstrating the versatility of the build server
+protocol by using the same API that is available to third party projects.</p>
+<p>Additionally, {#link|Compile#} steps will
+<a href="https://github.com/ziglang/zig/issues/615">serve information about the compilation</a>
+which will be multiplexed through the build server protocol.</p>
+{#header_close#}
 
-  {#header_open|System Packaging#}
-  <p>This section is aimed not at authors of software written in Zig but at system package maintainers such as
-  <a href="https://www.debian.org/">Debian</a>, who are looking to create and distribute
-  applications which are implemented in Zig.</p>
-  <p>TODO: mention --system, fetching, system integration options, preferred optimization mode, --build-id</p>
-  <p>TODO: mention zig project is friendly</p>
-  {#header_close#}
+{#header_open|System Packaging#}
+<p>This section is aimed not at authors of software written in Zig but at system package maintainers such as
+<a href="https://www.debian.org/">Debian</a>, who are looking to create and distribute
+applications which are implemented in Zig.</p>
+<p>Fear not; the Zig Build System was designed with you in mind. If you find yourself creating
+workarounds or patches because of it, please chat with the Zig development team and we will enhance or adjust
+the build system to better meet your needs.</p>
+<p>The main option to be aware of is <code>--system</code>. It has these effects:</p>
+<ul>
+<li>Disables fetching. You provide the directory where all Zig packages, if any, are to be
+found. The build system will not attempt to access the network.</li>
+<li>Enables all {#link|System Integration#} options. You can still override the settings
+individually with <code>-fsys</code> command line options.</li>
+<li>Disables {#link|Deprecation#} compilation errors.</li>
+</ul>
+<p>Next, there is the {#link|Preferred Optimization Mode#}. An application may or may not choose
+whether it prefers <code>safe</code>, <code>fast</code>, or <code>small</code>. If it does choose
+one, it is recommended to respect its choice. If it does not choose one, then you as the system
+package maintainer will need to choose. You can do both of these at the same time with the
+<code>--release</code> command line option. For example:</p>
+<ul>
+<li><code>--release=safe</code> indicates intent for a release build of the application. Defers to
+application's choice of optimization mode, but if application has no preference, then chooses
+<code>safe</code>.</li>
+<li><code>--release=fast</code> indicates intent for a release build of the application. Defers to
+application's choice of optimization mode, but if application has no preference, then chooses
+<code>fast</code>.</li>
+<li><code>--release=small</code> indicates intent for a release build of the application. Defers to
+application's choice of optimization mode, but if application has no preference, then chooses
+<code>small</code>.</li>
+</ul>
+<p>Our recommendation is to <strong>hardcode one of these three options globally for
+all Zig packages in the distribution</strong>.</p>
+<p>More <code>zig build</code> options to be aware of:</p>
+<ul>
+  <li><code>--build-id</code>. If you need it you know you need it, otherwise don't worry about it.</li>
+</ul>
+{#header_close#}
 
   {#header_open|Recipes#}
   {#header_open|Building for multiple targets to make a release#}
