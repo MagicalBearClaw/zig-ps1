@@ -1472,9 +1472,8 @@ pub fn ensureTypeLayoutUpToDate(
         error.ComptimeBreak => unreachable,
     };
 
-    sema.flushExports() catch |err| switch (err) {
-        error.OutOfMemory => |e| return e,
-    };
+    try sema.flushExports();
+    try zcu.populateDeprecatedUseFromSema(&sema);
 
     // We don't need to `markDependeeOutdated`/`markPoDependeeUpToDate` here, because we already
     // marked the layout as outdated at the top of this function. However, we do need to tell the
@@ -1484,8 +1483,6 @@ pub fn ensureTypeLayoutUpToDate(
         .ty = ty.toIntern(),
         .success = !new_failed,
     } });
-
-    try zcu.populateDeprecatedUseFromSema(&sema);
 
     if (new_failed) return error.AnalysisFail;
 }
@@ -1580,9 +1577,7 @@ pub fn ensureStructDefaultsUpToDate(
         error.ComptimeBreak => unreachable,
     };
 
-    sema.flushExports() catch |err| switch (err) {
-        error.OutOfMemory => |e| return e,
-    };
+    try sema.flushExports();
     try zcu.populateDeprecatedUseFromSema(&sema);
 
     // We don't need to `markDependeeOutdated`/`markPoDependeeUpToDate` here, because we already
@@ -1877,8 +1872,6 @@ fn analyzeNavVal(
         else => .{ true, false },
     };
 
-    try zcu.populateDeprecatedUseFromSema(&sema);
-
     if (is_owned_fn) {
         // linksection etc are legal, except some targets do not support function alignment
         // greater than 1. `align(1)` is a no-op, so it is allowed even on those targets.
@@ -1951,6 +1944,7 @@ fn analyzeNavVal(
     }
 
     try sema.flushExports();
+    try zcu.populateDeprecatedUseFromSema(&sema);
 
     if (queue_linker_work) {
         comp.link_prog_node.increaseEstimatedTotalItems(1);
