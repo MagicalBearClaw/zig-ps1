@@ -646,19 +646,11 @@ fn Mat(comptime k: u8, comptime l: u8) type {
         }
 
         /// Multiply matrix by vector in NTT domain and return result in regular domain.
-        /// Takes a vector in NTT form and returns the product in regular form.
         fn mulVec(self: Self, v_hat: VecL) VecK {
-            var result = VecK.zero;
-            for (0..k) |i| {
-                result.ps[i] = dotHat(l, self.rows[i], v_hat);
-                result.ps[i] = result.ps[i].reduceLe2Q();
-                result.ps[i] = result.ps[i].invNTT();
-            }
-            return result;
+            return self.mulVecHat(v_hat).invNTT();
         }
 
         /// Multiply matrix by vector in NTT domain and return result in NTT domain.
-        /// Takes a vector in NTT form and returns the product in NTT form.
         fn mulVecHat(self: Self, v_hat: VecL) VecK {
             var result: VecK = undefined;
             for (0..k) |i| {
@@ -671,10 +663,13 @@ fn Mat(comptime k: u8, comptime l: u8) type {
 
 // Dot product in NTT domain
 fn dotHat(comptime len: u8, a: PolyVec(len), b: PolyVec(len)) Poly {
-    var ret = Poly.zero;
-    for (0..len) |i| {
-        const prod = a.ps[i].mulHat(b.ps[i]);
-        ret = ret.add(prod);
+    var ret: Poly = undefined;
+    for (&ret.cs, 0..) |*r, i| {
+        var sum: u64 = 0;
+        for (0..len) |j| {
+            sum +%= @as(u64, a.ps[j].cs[i]) * @as(u64, b.ps[j].cs[i]);
+        }
+        r.* = montReduceLe2Q(sum);
     }
     return ret;
 }
