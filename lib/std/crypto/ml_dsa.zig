@@ -645,15 +645,15 @@ fn Mat(comptime k: u8, comptime l: u8) type {
         }
 
         /// Multiply matrix by vector in NTT domain and return result in regular domain.
-        fn mulVec(self: Self, v_hat: VecL) VecK {
+        fn mulVec(self: *const Self, v_hat: VecL) VecK {
             return self.mulVecHat(v_hat).invNTT();
         }
 
         /// Multiply matrix by vector in NTT domain and return result in NTT domain.
-        fn mulVecHat(self: Self, v_hat: VecL) VecK {
+        fn mulVecHat(self: *const Self, v_hat: VecL) VecK {
             var result: VecK = undefined;
             for (0..k) |i| {
-                result.ps[i] = dotHat(l, self.rows[i], v_hat);
+                result.ps[i] = dotHat(l, &self.rows[i], &v_hat);
             }
             return result;
         }
@@ -661,7 +661,7 @@ fn Mat(comptime k: u8, comptime l: u8) type {
 }
 
 // Dot product in NTT domain
-fn dotHat(comptime len: u8, a: PolyVec(len), b: PolyVec(len)) Poly {
+fn dotHat(comptime len: u8, a: *const PolyVec(len), b: *const PolyVec(len)) Poly {
     var ret: Poly = undefined;
     for (&ret.cs, 0..) |*r, i| {
         var sum: u64 = 0;
@@ -1480,9 +1480,8 @@ fn MLDSAImpl(comptime p: Params) type {
             return out;
         }
 
-        /// Helper function to compute t = As1 + s2.
-        /// This is used during key generation and public key reconstruction.
-        fn computeT(A: MatKxL, s1_hat: PolyVecL, s2: PolyVecK) PolyVecK {
+        /// Compute t = As1 + s2.
+        fn computeT(A: *const MatKxL, s1_hat: PolyVecL, s2: PolyVecK) PolyVecK {
             const t = A.mulVec(s1_hat).add(s2);
             return t.normalize();
         }
@@ -1622,7 +1621,7 @@ fn MLDSAImpl(comptime p: Params) type {
 
                 // Reconstruct t = As1 + s2, then extract high bits t1
                 // Using power2Round: t = t1 * 2^D + t0
-                const t = computeT(self.A, self.s1_hat, self.s2);
+                const t = computeT(&self.A, self.s1_hat, self.s2);
 
                 var t0_unused: PolyVecK = undefined;
                 pk.t1 = t.power2Round(&t0_unused);
@@ -1675,7 +1674,7 @@ fn MLDSAImpl(comptime p: Params) type {
             sk.s1_hat = sk.s1.ntt();
             sk.s2_hat = sk.s2.ntt();
 
-            const t = computeT(sk.A, sk.s1_hat, sk.s2);
+            const t = computeT(&sk.A, sk.s1_hat, sk.s2);
 
             pk.t1 = t.power2Round(&sk.t0);
             sk.t0_hat = sk.t0.ntt();
@@ -2014,7 +2013,7 @@ fn MLDSAImpl(comptime p: Params) type {
                 pk.tr = sk.tr;
                 pk.A = sk.A;
 
-                const t = computeT(sk.A, sk.s1_hat, sk.s2);
+                const t = computeT(&sk.A, sk.s1_hat, sk.s2);
 
                 var t0: PolyVecK = undefined;
                 pk.t1 = t.power2Round(&t0);
