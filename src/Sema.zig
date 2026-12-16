@@ -4274,7 +4274,15 @@ fn zirDeprecated(sema: *Sema, block: *Block, extended: Zir.Inst.Extended.InstDat
     if (block.inlining) |inlining| {
         const zcu = sema.pt.zcu;
         const call_mod = inlining.call_src.module(zcu);
-        if (!call_mod.allow_deprecated) return sema.fail(block, src, "deprecated", .{});
+        if (!call_mod.allow_deprecated) {
+            const msg = msg: {
+                const msg = try sema.errMsg(inlining.call_src, "use of deprecated functionality", .{});
+                errdefer msg.destroy(sema.gpa);
+                try sema.errNote(src, msg, "declared deprecated here", .{});
+                break :msg msg;
+            };
+            return sema.failWithOwnedErrorMsg(inlining.call_block, msg);
+        }
     } else {
         if (sema.deprecated_use.offset == .unneeded) sema.deprecated_use = src;
     }
