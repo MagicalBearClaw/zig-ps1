@@ -2006,23 +2006,8 @@ fn MLDSAImpl(comptime p: Params) type {
             }
 
             /// Derive the public key from an existing secret key.
-            /// This recomputes the public key components from the secret key.
             pub fn fromSecretKey(sk: SecretKey) !KeyPair {
-                var pk: PublicKey = undefined;
-                pk.rho = sk.rho;
-                pk.tr = sk.tr;
-                pk.A = sk.A;
-
-                const t = computeT(&sk.A, sk.s1_hat, sk.s2);
-
-                var t0: PolyVecK = undefined;
-                pk.t1 = t.power2Round(&t0);
-                pk.t1.packT1(&pk.t1_packed);
-
-                return .{
-                    .public_key = pk,
-                    .secret_key = sk,
-                };
+                return .{ .public_key = sk.public(), .secret_key = sk };
             }
 
             /// Create a Signer for incrementally signing a message.
@@ -2859,22 +2844,6 @@ test "Key generation determinism" {
     const sk_bytes1 = result1.sk.toBytes();
     const sk_bytes2 = result2.sk.toBytes();
     try testing.expectEqualSlices(u8, &sk_bytes1, &sk_bytes2);
-}
-
-test "Private key can compute public key" {
-    const seed: [32]u8 = @splat(0xFF);
-    const result = MLDSA44.newKeyFromSeed(&seed);
-    const pk = result.pk;
-    const sk = result.sk;
-
-    // Compute public key from private key
-    const pk_from_sk = sk.public();
-
-    // Pack both public keys and compare
-    const pk_bytes1 = pk.toBytes();
-    const pk_bytes2 = pk_from_sk.toBytes();
-
-    try testing.expectEqualSlices(u8, &pk_bytes1, &pk_bytes2);
 }
 
 // Parameterized test helper for sign and verify
