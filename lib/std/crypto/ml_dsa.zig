@@ -1850,6 +1850,7 @@ fn MLDSAImpl(comptime p: Params) type {
             }
 
             /// Compute a signature over the entire message.
+            /// If no signature can be computed because the secret key is invalid, the returned one will not verify.
             pub fn finalize(self: *Signer) Signature {
                 var mu: [64]u8 = undefined;
                 self.h.squeeze(&mu);
@@ -1924,7 +1925,17 @@ fn MLDSAImpl(comptime p: Params) type {
 
                     return sig;
                 }
-                unreachable;
+
+                var xof = sha3.Shake256.init(.{});
+                xof.update("ML-DSA invalid secret key");
+                xof.update(&self.secret_key.key);
+                xof.update(&mu);
+                var z_packed: [polyLeGamma1PackedSize() * p.l]u8 = undefined;
+                xof.squeeze(&sig.c_tilde);
+                xof.squeeze(&z_packed);
+                sig.z = .unpackLeGamma1(p.gamma1_bits, &z_packed);
+                sig.hint = .zero;
+                return sig;
             }
         };
 
@@ -3270,6 +3281,16 @@ test "Signature verification failure" {
     // Verify with wrong message should fail
     const wrong_msg = "Different message";
     try testing.expectError(error.SignatureVerificationFailed, sig.verify(wrong_msg, kp.public_key));
+}
+
+test "Signing with an invalid secret key" {
+    if (builtin.zig_backend == .stage2_llvm and builtin.target.cpu.arch.isPowerpc64()) return error.SkipZigTest; // https://github.com/llvm/llvm-project/issues/229620
+
+    var kp = try MLDSA44.KeyPair.generateDeterministic(@splat(0));
+    kp.secret_key.t0_hat = kp.secret_key.A.rows[0];
+
+    const sig = try kp.sign("message", null);
+    try testing.expectError(error.SignatureVerificationFailed, sig.verify("message", kp.public_key));
 }
 
 test "Streaming API - sign and verify" {
