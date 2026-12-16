@@ -363,7 +363,8 @@ const DeprecatedMessage = struct {
     /// The location of the `@deprecated` AST node.
     src_loc: LazySrcLoc,
     /// The reference to the analysis unit containing `src_loc` that we want to flag.
-    resolved_reference: ResolvedReference,
+    reference_src: LazySrcLoc,
+    referencer: AnalUnit,
 };
 
 pub const DependencyReason = struct {
@@ -4662,7 +4663,8 @@ fn checkDeprecated(zcu: *Zcu, unit: AnalUnit, opt_rr: ?ResolvedReference) Alloca
         if (mod.allow_deprecated) return;
         try zcu.deprecated_messages.append(gpa, .{
             .src_loc = deprecated_src,
-            .resolved_reference = rr,
+            .reference_src = rr.src,
+            .referencer = rr.referencer,
         });
     } else {
         // Analysis root, meaning the `@deprecated` site is in the module we need to check.
@@ -4670,11 +4672,8 @@ fn checkDeprecated(zcu: *Zcu, unit: AnalUnit, opt_rr: ?ResolvedReference) Alloca
         if (mod.allow_deprecated) return;
         try zcu.deprecated_messages.append(gpa, .{
             .src_loc = deprecated_src,
-            .resolved_reference = .{
-                .referencer = unit,
-                .src = deprecated_src,
-                .inline_frame = .none,
-            },
+            .reference_src = deprecated_src,
+            .referencer = unit,
         });
     }
 }
@@ -5373,9 +5372,9 @@ pub fn addDeprecatedMessages(zcu: *Zcu, eb: *ErrorBundle.Wip) Allocator.Error!vo
         defer ref_traces.deinit(gpa);
 
         const frame_limit: u32 = zcu.comp.reference_trace orelse default_reference_trace_len;
-        try zcu.populateReferenceTrace(message.resolved_reference.referencer, frame_limit, eb, &ref_traces);
+        try zcu.populateReferenceTrace(message.referencer, frame_limit, eb, &ref_traces);
 
-        const err_src_loc = message.resolved_reference.src.upgrade(zcu);
+        const err_src_loc = message.reference_src.upgrade(zcu);
         const err_source = err_src_loc.file_scope.getSource(zcu) catch |err| {
             return unableToLoadFile(zcu, eb, err_src_loc.file_scope, err);
         };
