@@ -1891,6 +1891,18 @@ fn MLDSAImpl(comptime p: Params) type {
                     const c_poly = sampleInBall(p.tau, &sig.c_tilde);
                     const c_hat = c_poly.ntt();
 
+                    // Compute response z = y + c·s1
+                    for (0..p.l) |i| {
+                        sig.z.ps[i] = c_hat.mulHat(self.secret_key.s1_hat.ps[i]);
+                        sig.z.ps[i] = sig.z.ps[i].invNTT();
+                    }
+                    sig.z = sig.z.add(y);
+                    sig.z = sig.z.normalize();
+
+                    if (sig.z.exceeds(gamma1 - beta)) {
+                        continue;
+                    }
+
                     // Rejection check: ensure masking is effective
                     var w0mcs2: PolyVecK = undefined;
                     for (0..p.k) |i| {
@@ -1901,18 +1913,6 @@ fn MLDSAImpl(comptime p: Params) type {
                     w0mcs2 = w0mcs2.normalize();
 
                     if (w0mcs2.exceeds(p.gamma2 - beta)) {
-                        continue;
-                    }
-
-                    // Compute response z = y + c·s1
-                    for (0..p.l) |i| {
-                        sig.z.ps[i] = c_hat.mulHat(self.secret_key.s1_hat.ps[i]);
-                        sig.z.ps[i] = sig.z.ps[i].invNTT();
-                    }
-                    sig.z = sig.z.add(y);
-                    sig.z = sig.z.normalize();
-
-                    if (sig.z.exceeds(gamma1 - beta)) {
                         continue;
                     }
 
