@@ -286,15 +286,14 @@ const Poly = struct {
 
     // Check if infinity norm exceeds bound
     fn exceeds(p: Poly, bound: u32) bool {
-        var result: u32 = 0;
-        for (0..N) |i| {
-            const x = @as(i32, @intCast((Q - 1) / 2)) - @as(i32, @intCast(p.cs[i]));
-            const abs_x = x ^ (x >> 31);
-            const norm = @as(i32, @intCast((Q - 1) / 2)) - abs_x;
-            const exceeds_bit = @intFromBool(@as(u32, @intCast(norm)) >= bound);
-            result |= exceeds_bit;
+        const half_q: i32 = (Q - 1) / 2;
+        var below: u32 = math.maxInt(u32);
+        for (p.cs) |c| {
+            const x = half_q - @as(i32, @intCast(c));
+            const norm: u32 = @intCast(half_q - (x ^ (x >> 31)));
+            below &= norm -% bound;
         }
-        return result != 0;
+        return below >> 31 == 0;
     }
 };
 
