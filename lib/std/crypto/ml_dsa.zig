@@ -1857,19 +1857,9 @@ fn MLDSAImpl(comptime p: Params) type {
                 const rho_prime = crh(64, .{ &self.secret_key.key, &self.rnd, &mu });
 
                 var sig: Signature = undefined;
-                var y_nonce: u16 = 0;
 
-                // Rejection sampling loop (FIPS 204 Algorithm 2, steps 5-16)
-                var attempt: u32 = 0;
-                while (true) {
-                    attempt += 1;
-                    if (attempt >= 576) { // (6/7)⁵⁷⁶ < 2⁻¹²⁸
-                        @branchHint(.unlikely);
-                        unreachable;
-                    }
-
-                    const y = PolyVecL.deriveUniformLeGamma1(p.gamma1_bits, &rho_prime, y_nonce);
-                    y_nonce += @intCast(p.l);
+                for (0..814) |attempt| { // lowest limit allowed by FIPS 204
+                    const y = PolyVecL.deriveUniformLeGamma1(p.gamma1_bits, &rho_prime, @intCast(attempt * p.l));
 
                     const y_hat = y.ntt();
                     var w = self.secret_key.A.mulVec(y_hat);
@@ -1934,6 +1924,7 @@ fn MLDSAImpl(comptime p: Params) type {
 
                     return sig;
                 }
+                unreachable;
             }
         };
 
