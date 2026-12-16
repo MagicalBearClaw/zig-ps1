@@ -1204,11 +1204,11 @@ fn analyzeMemoizedState(
     };
     defer sema.deinit();
 
-    const any_changed = try sema.analyzeMemoizedState(stage);
-
-    try zcu.populateDeprecatedUseFromSema(&sema);
-
-    return any_changed;
+    // No need to call `Sema.flushExports` or `Zcu.populateDeprecatedUseFromSema` here, because this
+    // `Sema` will not actually analyze any ZIR. Instead, these "memoized state" analysis units only
+    // exist to record the dependencies needed to access special declarations such as
+    // `std.lang.Type`.
+    return sema.analyzeMemoizedState(stage);
 }
 
 /// Ensures that the state of the given `ComptimeUnit` is fully up-to-date, performing re-analysis
