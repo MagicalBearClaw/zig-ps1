@@ -289,8 +289,8 @@ const Poly = struct {
         const half_q: i32 = (Q - 1) / 2;
         var below: u32 = math.maxInt(u32);
         for (p.cs) |c| {
-            const x = half_q - @as(i32, @intCast(c));
-            const norm: u32 = @intCast(half_q - (x ^ (x >> 31)));
+            const x = half_q -% @as(i32, @bitCast(c));
+            const norm: u32 = @bitCast(half_q -% (x ^ timing_safe.signMask(i32, x)));
             below &= norm -% bound;
         }
         return below >> 31 == 0;
