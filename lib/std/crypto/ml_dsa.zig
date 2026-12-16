@@ -1862,19 +1862,14 @@ fn MLDSAImpl(comptime p: Params) type {
                 attempts: for (0..814) |attempt| { // lowest limit allowed by FIPS 204
                     const y = PolyVecL.deriveUniformLeGamma1(p.gamma1_bits, &rho_prime, @intCast(attempt * p.l));
 
-                    const y_hat = y.ntt();
-                    var w = self.secret_key.A.mulVec(y_hat);
-
-                    w = w.normalize();
+                    const w = self.secret_key.A.mulVec(y.ntt()).normalizeAssumingLe2Q();
                     var w0: PolyVecK = undefined;
                     const w1 = w.decomposeVec(p.gamma2, &w0);
                     var w1_packed: [polyW1PackedSize() * p.k]u8 = undefined;
                     w1.packW1(p.gamma1_bits, &w1_packed);
 
                     sig.c_tilde = crh(p.ctilde_size, .{ &mu, &w1_packed });
-
-                    const c_poly = sampleInBall(p.tau, &sig.c_tilde);
-                    const c_hat = c_poly.ntt();
+                    const c_hat = sampleInBall(p.tau, &sig.c_tilde).ntt();
 
                     for (&sig.z.ps, &self.secret_key.s1_hat.ps, &y.ps) |*z, s1_hat, y_i| {
                         z.* = c_hat.mulHat(s1_hat).invNTT().add(y_i).normalize();
@@ -1887,26 +1882,12 @@ fn MLDSAImpl(comptime p: Params) type {
                         if (r.exceeds(p.gamma2 - beta)) continue :attempts;
                     }
 
-                    var ct0: PolyVecK = undefined;
-                    for (0..p.k) |i| {
-                        ct0.ps[i] = c_hat.mulHat(self.secret_key.t0_hat.ps[i]);
-                        ct0.ps[i] = ct0.ps[i].invNTT();
-                    }
-                    ct0 = ct0.reduceLe2Q();
-                    ct0 = ct0.normalize();
+                    const ct0 = self.secret_key.t0_hat.mapBinaryPoly(c_hat, Poly.mulHat).invNTT().normalizeAssumingLe2Q();
+                    if (ct0.exceeds(p.gamma2)) continue;
 
-                    if (ct0.exceeds(p.gamma2)) {
-                        continue;
-                    }
-
-                    // Generate hints for verification
-                    var w0mcs2pct0 = w0mcs2.add(ct0);
-                    w0mcs2pct0 = w0mcs2pct0.reduceLe2Q();
-                    w0mcs2pct0 = w0mcs2pct0.normalizeAssumingLe2Q();
+                    const w0mcs2pct0 = w0mcs2.add(ct0).normalizeAssumingLe2Q();
                     const hint_result = PolyVecK.makeHintVec(w0mcs2pct0, w1, p.gamma2);
-                    if (hint_result.pop > p.omega) {
-                        continue;
-                    }
+                    if (hint_result.pop > p.omega) continue;
                     sig.hint = hint_result.hint;
 
                     return sig;
