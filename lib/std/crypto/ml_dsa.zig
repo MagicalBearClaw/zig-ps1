@@ -1859,7 +1859,7 @@ fn MLDSAImpl(comptime p: Params) type {
 
                 var sig: Signature = undefined;
 
-                for (0..814) |attempt| { // lowest limit allowed by FIPS 204
+                attempts: for (0..814) |attempt| { // lowest limit allowed by FIPS 204
                     const y = PolyVecL.deriveUniformLeGamma1(p.gamma1_bits, &rho_prime, @intCast(attempt * p.l));
 
                     const y_hat = y.ntt();
@@ -1876,29 +1876,15 @@ fn MLDSAImpl(comptime p: Params) type {
                     const c_poly = sampleInBall(p.tau, &sig.c_tilde);
                     const c_hat = c_poly.ntt();
 
-                    // Compute response z = y + c·s1
-                    for (0..p.l) |i| {
-                        sig.z.ps[i] = c_hat.mulHat(self.secret_key.s1_hat.ps[i]);
-                        sig.z.ps[i] = sig.z.ps[i].invNTT();
-                    }
-                    sig.z = sig.z.add(y);
-                    sig.z = sig.z.normalize();
-
-                    if (sig.z.exceeds(gamma1 - beta)) {
-                        continue;
+                    for (&sig.z.ps, &self.secret_key.s1_hat.ps, &y.ps) |*z, s1_hat, y_i| {
+                        z.* = c_hat.mulHat(s1_hat).invNTT().add(y_i).normalize();
+                        if (z.exceeds(gamma1 - beta)) continue :attempts;
                     }
 
-                    // Rejection check: ensure masking is effective
                     var w0mcs2: PolyVecK = undefined;
-                    for (0..p.k) |i| {
-                        w0mcs2.ps[i] = c_hat.mulHat(self.secret_key.s2_hat.ps[i]);
-                        w0mcs2.ps[i] = w0mcs2.ps[i].invNTT();
-                    }
-                    w0mcs2 = w0.sub(w0mcs2);
-                    w0mcs2 = w0mcs2.normalize();
-
-                    if (w0mcs2.exceeds(p.gamma2 - beta)) {
-                        continue;
+                    for (&w0mcs2.ps, &self.secret_key.s2_hat.ps, &w0.ps) |*r, s2_hat, w0_i| {
+                        r.* = w0_i.sub(c_hat.mulHat(s2_hat).invNTT()).normalize();
+                        if (r.exceeds(p.gamma2 - beta)) continue :attempts;
                     }
 
                     var ct0: PolyVecK = undefined;
