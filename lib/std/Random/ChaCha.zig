@@ -37,17 +37,15 @@ pub fn addEntropy(self: *Self, bytes: []const u8) void {
             bytes[i..][0..Cipher.nonce_length].*,
         );
     }
-    if (i < bytes.len) {
-        var k: [Cipher.nonce_length]u8 = @splat(0);
-        const src = bytes[i..];
-        @memcpy(k[0..src.len], src);
-        Cipher.stream(
-            self.state[0..Cipher.key_length],
-            @intCast(absorb_counter + src.len), // tag the last chunk with its length
-            self.state[0..Cipher.key_length].*,
-            k,
-        );
-    }
+    var k: [Cipher.nonce_length]u8 = @splat(0);
+    const src = bytes[i..];
+    @memcpy(k[0..src.len], src);
+    Cipher.stream(
+        self.state[0..Cipher.key_length],
+        @intCast(absorb_counter + 1 + src.len), // tag the last chunk, even an empty one, with its length
+        self.state[0..Cipher.key_length].*,
+        k,
+    );
     self.refill();
 }
 
@@ -112,7 +110,13 @@ test addEntropy {
         try std.testing.expect(!mem.eql(u8, &x.state, &y.state));
     }
 
+    var x = init(@splat(0x42));
+    var y = x;
+    x.addEntropy(&.{});
+    y.refill();
+    try std.testing.expect(!mem.eql(u8, &x.state, &y.state));
+
     var rng = init(@splat(0x42));
     rng.addEntropy("Together, we serve the users!");
-    try std.testing.expectFmt("7c86cbe32ff4f139d4ef0cee71ae8a0cba06b1d5a219c55e86f0b737c4add983", "{x}", .{rng.state[0..Cipher.key_length]});
+    try std.testing.expectFmt("ceaa5460090ead399b012c5619d4b432765f3bcda62cee3ad58ed9be46efa62a", "{x}", .{rng.state[0..Cipher.key_length]});
 }
