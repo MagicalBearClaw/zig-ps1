@@ -13,7 +13,7 @@ const LazyPath = std.Build.Configuration.LazyPath;
 const Package = std.Build.Configuration.Package;
 const Path = std.Build.Cache.Path;
 const Configuration = std.Build.Configuration;
-const assert = std.debug.assert;
+const assert = std.lang.assert;
 
 const WebServer = @import("WebServer.zig");
 const Maker = @import("../Maker.zig");
