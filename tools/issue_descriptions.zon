@@ -1,0 +1,4 @@
+.{
+    .{ "36082", "replace c_* types with new @C builtin" },
+    .{ "38064", "No compile error when using @alignCast with comptime ptr" },
+}
