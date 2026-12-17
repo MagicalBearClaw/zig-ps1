@@ -2700,7 +2700,8 @@ fn spawnChildAndCollect(
     // function returns an error because only after this function returns
     // does the logic determine whether the child process termination was
     // success or failure.
-    step.setFailedCommand(gpa, argv, .{
+    step.setFailedCommand(gpa, .{
+        .argv = argv,
         .cwd = cwd_string,
         .child_env = environ_map,
         .parent_env = &graph.environ_map,
