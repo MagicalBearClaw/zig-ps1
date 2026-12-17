@@ -787,16 +787,20 @@ their home folder.</p>
 
   {#header_open|Generating Files#}
 
-  {#header_open|Running System Tools#}
-  <p>This version of hello world expects to find a <code>word.txt</code> file in the same path,
-  and we want to use a system tool to generate it starting from a JSON file.</p>
-  <p>Be aware that system dependencies will make your project harder to build for your
-  users. This build script depends on <code>jq</code>, for example, which is not present by
-  default in most Linux distributions and which might be an unfamiliar tool for
-  Windows users.</p>
-  <p>The next section will replace <code>jq</code> with a Zig tool included in the source tree,
-  which is the preferred approach.</p>
-  <p><strong><code>words.json</code></strong></p>
+{#header_open|Running System Tools#}
+<p>This version of hello world expects to find a <code>word.txt</code> file in
+the same path, and we want to use a system tool to generate it starting from a
+JSON file.</p>
+<p>Be aware that system dependencies make your project harder to build from
+source. The following build script depends on <code>jq</code>, for example, which is not
+present by default in most Linux distributions and which might be an unfamiliar
+tool for Windows users. In fact, due to exactly this situation, this very code
+snippet cannot be automatically tested along with the other examples because we
+need to be able to generate this document on computers that don't have
+<code>jq</code> installed! The preferred approach is
+{#link|Compiling a Tool from Source and Running It#} or
+{#link|Running a Tool from a Dependency#}.</p>
+<p><strong><code>words.json</code></strong></p>
 <pre><code>{
 "en": "world",
 "it": "mondo",
@@ -804,11 +808,15 @@ their home folder.</p>
 }</code></pre>
   {#code|system-tool/src/main.zig#}
   {#code|system-tool/build.zig#}
-  <p>Output:</p>
-<pre><code>zig-out
-├── hello
-└── word.txt
-</code></pre>
+<figure><figcaption class="shell-cap">Shell</figcaption><pre><samp>$ <kbd>zig build -Dlanguage=ja --summary all</kbd>
+<span class="sgr-35_1">debug</span><span class="sgr-0_1">: </span>configuration cache incomplete_manifest
+<span class="sgr-36_1">Build Summary: </span>5/5 steps succeeded
+install<span class="sgr-32_0"> success</span>
+├─ install generated to word.txt<span class="sgr-32_0"> success</span>
+|  └─ run jq<span class="sgr-32_0"> success</span><span class="sgr-0_2"> 3ms</span>
+└─ install hello<span class="sgr-32_0"> success</span>
+   └─ compile exe hello debug native<span class="sgr-32_0"> success</span><span class="sgr-0_2"> 440ms MaxRSS:195M</span>
+</samp></pre></figure>
   {#shell_samp#}
 $ tree zig-out
 ├── hello
