@@ -27,26 +27,25 @@ pub fn init(secret_seed: [secret_seed_length]u8) Self {
 
 /// Inserts entropy to refresh the internal state.
 pub fn addEntropy(self: *Self, bytes: []const u8) void {
+    const absorb_counter = 1 << 31; // far from the 0 to 7 range used by refill()
     var i: usize = 0;
-    while (i + Cipher.key_length <= bytes.len) : (i += Cipher.key_length) {
-        Cipher.xor(
+    while (i + Cipher.nonce_length < bytes.len) : (i += Cipher.nonce_length) {
+        Cipher.stream(
             self.state[0..Cipher.key_length],
-            self.state[0..Cipher.key_length],
-            0,
-            bytes[i..][0..Cipher.key_length].*,
-            nonce,
+            absorb_counter,
+            self.state[0..Cipher.key_length].*,
+            bytes[i..][0..Cipher.nonce_length].*,
         );
     }
     if (i < bytes.len) {
-        var k: [Cipher.key_length]u8 = @splat(0);
+        var k: [Cipher.nonce_length]u8 = @splat(0);
         const src = bytes[i..];
         @memcpy(k[0..src.len], src);
-        Cipher.xor(
+        Cipher.stream(
             self.state[0..Cipher.key_length],
-            self.state[0..Cipher.key_length],
-            0,
+            @intCast(absorb_counter + src.len), // tag the last chunk with its length
+            self.state[0..Cipher.key_length].*,
             k,
-            nonce,
         );
     }
     self.refill();
@@ -94,4 +93,26 @@ pub fn fill(self: *Self, buf_: []u8) void {
         @memset(bytes[0..buf.len], 0);
         self.offset = buf.len;
     }
+}
+
+test addEntropy {
+    const a: [Cipher.nonce_length]u8 = @splat(0xaa);
+    const b: [Cipher.nonce_length]u8 = @splat(0xbb);
+    const c: [Cipher.nonce_length]u8 = @splat(0xcc);
+    const different_inputs = [_][2][]const u8{
+        .{ &c, &(a ++ a ++ c) },
+        .{ &(a ++ b ++ c), &(b ++ a ++ c) },
+        .{ "abc", "abc\x00" },
+    };
+    for (different_inputs) |inputs| {
+        var x = init(@splat(0x42));
+        var y = x;
+        x.addEntropy(inputs[0]);
+        y.addEntropy(inputs[1]);
+        try std.testing.expect(!mem.eql(u8, &x.state, &y.state));
+    }
+
+    var rng = init(@splat(0x42));
+    rng.addEntropy("Together, we serve the users!");
+    try std.testing.expectFmt("7c86cbe32ff4f139d4ef0cee71ae8a0cba06b1d5a219c55e86f0b737c4add983", "{x}", .{rng.state[0..Cipher.key_length]});
 }
