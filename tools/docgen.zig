@@ -339,7 +339,6 @@ const Node = union(enum) {
     Builtin: Token,
     HeaderOpen: HeaderOpen,
     SeeAlso: []const SeeAlsoItem,
-    Issues: []const SeeAlsoItem,
     Code: Code,
     Grammar,
     Link: Link,
@@ -471,7 +470,7 @@ fn genToc(gpa: Allocator, tokenizer: *Tokenizer) !Toc {
                         try toc.writeAll("</li>\n");
                         last_action = .close;
                     }
-                } else if (mem.eql(u8, tag_name, "see_also") or mem.eql(u8, tag_name, "issues")) {
+                } else if (mem.eql(u8, tag_name, "see_also")) {
                     var list: std.ArrayList(SeeAlsoItem) = .empty;
                     errdefer list.deinit(gpa);
 
@@ -489,12 +488,7 @@ fn genToc(gpa: Allocator, tokenizer: *Tokenizer) !Toc {
                             .bracket_close => {
                                 try nodes.ensureUnusedCapacity(gpa, 1);
                                 const owned_list = try list.toOwnedSlice(gpa);
-                                nodes.appendAssumeCapacity(
-                                    if (mem.eql(u8, tag_name, "see_also"))
-                                        .{ .SeeAlso = owned_list }
-                                    else
-                                        .{ .Issues = owned_list },
-                                );
+                                nodes.appendAssumeCapacity(.{ .SeeAlso = owned_list });
                                 break;
                             },
                             else => return parseError(tokenizer, see_also_tok, "invalid see_also token", .{}),
@@ -1053,36 +1047,31 @@ fn genHtml(
             .SeeAlso => |items| {
                 try out.writeAll("<p>Related:</p><ul>\n");
                 for (items) |item| {
-                    const url = try urlize(arena, item.name);
-                    if (!toc.urls.contains(url)) {
-                        return parseError(tokenizer, item.token, "url not found: {s}", .{url});
-                    }
-                    try out.print("<li><a href=\"#{s}\">{s}</a></li>\n", .{ url, item.name });
-                }
-                try out.writeAll("</ul>\n");
-            },
-            .Issues => |items| {
-                try out.writeAll("<p>Open issues related to this:</p><ul>\n");
-                for (items) |item| {
-                    const number = std.fmt.parseUnsigned(u32, item.name, 10) catch |err| {
-                        return parseError(tokenizer, item.token, "unable to parse issue number {q}: {t}", .{
-                            item.name, err,
-                        });
-                    };
-                    const unescaped_desc = issue_descriptions.get(item.name) orelse {
-                        return parseError(tokenizer, item.token, "missing issue description in issue_descriptions.zon for {q}", .{
-                            item.name,
-                        });
-                    };
-                    const issue_desc = try escapeHtml(arena, unescaped_desc);
-                    if (number <= 30000) {
-                        try out.print("<li><a href=\"https://github.com/ziglang/zig/issues/{d}\">#{d}: {s}</a></li>\n", .{
-                            number, number, issue_desc,
-                        });
-                    } else {
-                        try out.print("<li><a href=\"https://codeberg.org/ziglang/zig/issues/{d}\">#{d}: {s}</a></li>\n", .{
-                            number, number, issue_desc,
-                        });
+                    if (std.fmt.parseUnsigned(u32, item.name, 10)) |number| {
+                        const unescaped_desc = issue_descriptions.get(item.name) orelse {
+                            return parseError(tokenizer, item.token, "missing issue description in issue_descriptions.zon for {q}", .{
+                                item.name,
+                            });
+                        };
+                        const issue_desc = try escapeHtml(arena, unescaped_desc);
+                        if (number <= 30000) {
+                            try out.print("<li><a href=\"https://github.com/ziglang/zig/issues/{d}\">open issue #{d}: {s}</a></li>\n", .{
+                                number, number, issue_desc,
+                            });
+                        } else {
+                            try out.print("<li><a href=\"https://codeberg.org/ziglang/zig/issues/{d}\">open issue #{d}: {s}</a></li>\n", .{
+                                number, number, issue_desc,
+                            });
+                        }
+                    } else |number_parse_err| {
+                        const url = try urlize(arena, item.name);
+                        if (toc.urls.contains(url)) {
+                            try out.print("<li><a href=\"#{s}\">{s}</a></li>\n", .{ url, item.name });
+                        } else {
+                            return parseError(tokenizer, item.token, "{q} not found as a heading and also cannot be parsed as an integer ({t})", .{
+                                url, number_parse_err,
+                            });
+                        }
                     }
                 }
                 try out.writeAll("</ul>\n");

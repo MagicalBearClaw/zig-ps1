@@ -1889,6 +1889,7 @@ $ tree zig-out
   <code>hash</code>, otherwise you are communicating that you expect to find the old hash at
   the new URL. If the contents of a URL change this will result in a hash mismatch
   which will prevent zig from using it.</p>
+  <p>TODO document path-based URLs</p>
   <p>Open issues related to this:</p>
   <ul>
     <li><a href="https://codeberg.org/ziglang/zig/issues/37886">url-less dependencies #37886</a></li>
