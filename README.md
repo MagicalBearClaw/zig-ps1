@@ -8,14 +8,14 @@ https://ziglang.org/
 ## Documentation
 
 If you are looking at this README file in a source tree, please refer to the
-**Release Notes**, **Language Reference**, or **Standard Module
-Documentation** corresponding to the version of Zig that you are using by
-following the appropriate link on the
-[download page](https://ziglang.org/download).
+**Release Notes**, **Language Reference**, **Build System Documentation**, and
+**Standard Module Documentation** corresponding to the version of Zig that you
+are using by following the appropriate link on the
+[download page](https://ziglang.org/download/).
 
-Otherwise, you're looking at a release of Zig, so you can find the language
-reference at `doc/langref.html`, and the standard module documentation by
-running `zig doc std`, which will open a browser tab.
+Otherwise, you're looking at a release of Zig, and you can access all the
+documentation by running `zig doc`, which will serve the documentation locally
+and open a browser tab for each one.
 
 ## Installation
 
