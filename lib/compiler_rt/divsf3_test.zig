@@ -63,4 +63,12 @@ test "divsf3" {
 
     try test__divsf3(1.0, 0x1p127, 0x00400000);
     try test__divsf3(-1.0, 0x1p127, 0x80400000);
+
+    // Denormal results are rounded once, to nearest, ties to even.
+    try test__divsf3(0x1p-149, 0x1.8p0, 0x00000001);
+    try test__divsf3(0x1p-149, 0x1p1, 0x00000000);
+    try test__divsf3(0x1.8p-148, 0x1p1, 0x00000002);
+    try test__divsf3(0x1.fffffcp-127, 0x1.8p0, 0x00555555);
+    try test__divsf3(0x1.fffffcp-127, -0x1.ep1, 0x80222222);
+    try test__divsf3(0x1.fffffep-126, 0x1p1, 0x00800000);
 }

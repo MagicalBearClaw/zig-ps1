@@ -63,4 +63,11 @@ test "divdf3" {
 
     try test__divdf3(1.0, 0x1p1023, 0x0008000000000000);
     try test__divdf3(-1.0, 0x1p1023, 0x8008000000000000);
+
+    // Denormal results are rounded once, to nearest, ties to even.
+    try test__divdf3(0x1p-1074, 0x1.8p0, 0x0000000000000001);
+    try test__divdf3(0x1p-1074, 0x1p1, 0x0000000000000000);
+    try test__divdf3(0x1.8p-1073, 0x1p1, 0x0000000000000002);
+    try test__divdf3(0x1p-1022, 0x1.8p0, 0x000aaaaaaaaaaaab);
+    try test__divdf3(0x1.fffffffffffffp-1022, 0x1p1, 0x0010000000000000);
 }
