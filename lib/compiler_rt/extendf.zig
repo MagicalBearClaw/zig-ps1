@@ -217,6 +217,10 @@ inline fn extendf(comptime dst_t: type, comptime src_t: type, f: src_t) dst_t {
         absResult = dstInfExp << dstSigBits;
         absResult |= @as(dst_rep_t, aAbs & srcQNaN) << (dstSigBits - srcSigBits);
         absResult |= @as(dst_rep_t, aAbs & srcNaNCode) << (dstSigBits - srcSigBits);
+        if (compiler_rt.legacyMipsNan(dst_t) and aAbs > srcInfinity) {
+            absResult |= @as(dst_rep_t, sign) << (dstBits - srcBits);
+            return @bitCast(compiler_rt.legacy_nan.quiet(dst_t, absResult));
+        }
     } else if (aAbs != 0) {
         // a is denormal.
         // renormalize the significand and clear the leading bit, then insert

@@ -94,7 +94,7 @@ inline fn mulf3(comptime T: type, a: T, b: T) T {
     const significandMask = (@as(Z, 1) << significandBits) - 1;
 
     const absMask = signBit - 1;
-    const qnanRep = @as(Z, @bitCast(math.nan(T))) | quietBit;
+    const qnanRep = if (compiler_rt.legacyMipsNan(T)) compiler_rt.legacy_nan.default(T) else @as(Z, @bitCast(math.nan(T))) | quietBit;
     const infRep: Z = @bitCast(math.inf(T));
     const minNormalRep: Z = @bitCast(math.floatMin(T));
 
@@ -112,6 +112,9 @@ inline fn mulf3(comptime T: type, a: T, b: T) T {
         const aAbs: Z = @as(Z, @bitCast(a)) & absMask;
         const bAbs: Z = @as(Z, @bitCast(b)) & absMask;
 
+        if (compiler_rt.legacyMipsNan(T) and (aAbs > infRep or bAbs > infRep)) {
+            return compiler_rt.legacy_nan.propagate(T, a, b);
+        }
         // NaN * anything = qNaN
         if (aAbs > infRep) return @bitCast(@as(Z, @bitCast(a)) | quietBit);
         // anything * NaN = qNaN
