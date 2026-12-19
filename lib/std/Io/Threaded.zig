@@ -17121,7 +17121,7 @@ fn argvToScriptCommandLineWindows(
     // characters (", %, etc) are illegal in file paths and this function should only be called
     // with script paths that have been verified to exist.
     try std.unicode.wtf16LeToWtf8ArrayList(&buf, script_path);
-    buf.appendAssumeCapacity('"');
+    try buf.append('"');
 
     for (script_args) |arg| {
         // Literal carriage returns get stripped when run through cmd.exe
@@ -17199,6 +17199,19 @@ fn argvToScriptCommandLineWindows(
     try buf.append('"');
 
     return try std.unicode.wtf8ToWtf16LeAllocZ(allocator, buf.items);
+}
+
+test argvToScriptCommandLineWindows {
+    const gpa = std.testing.allocator;
+
+    // The path alone can fill the buffer, whatever its length.
+    var path: [256]u16 = @splat(std.mem.nativeToLittle(u16, 'a'));
+    path[0] = std.mem.nativeToLittle(u16, '\\');
+    for (1..path.len) |len| {
+        const cmd_line = try argvToScriptCommandLineWindows(gpa, path[0..len], &.{"b"});
+        defer gpa.free(cmd_line);
+        try std.testing.expectEqual("cmd.exe /d /e:ON /v:OFF /c \"\"\" b\"".len + len, cmd_line.len);
+    }
 }
 
 const ArgvToCommandLineError = error{ OutOfMemory, InvalidWtf8, InvalidArg0 };
