@@ -179,6 +179,43 @@ fn clear_cache(start: usize, end: usize) callconv(.c) void {
         // On Darwin, sys_icache_invalidate() provides this functionality
         sys_icache_invalidate(start, end - start);
         exportIt();
+    } else if (os == .psx and mips) {
+        // The R3000A has no cache instructions. BIOS function A(44h), FlushCache, invalidates the
+        // whole 4 KiB instruction cache; there is no data cache. The compiler does not see that
+        // this is a call, so reserve the 16-byte argument area a callee may write to.
+        asm volatile (
+            \\.set push
+            \\.set noreorder
+            \\addiu $sp, $sp, -16
+            \\addiu $10, $zero, 0xa0
+            \\jalr $10
+            \\addiu $9, $zero, 0x44
+            \\addiu $sp, $sp, 16
+            \\.set pop
+            ::: .{
+                .r1 = true,
+                .r2 = true,
+                .r3 = true,
+                .r4 = true,
+                .r5 = true,
+                .r6 = true,
+                .r7 = true,
+                .r8 = true,
+                .r9 = true,
+                .r10 = true,
+                .r11 = true,
+                .r12 = true,
+                .r13 = true,
+                .r14 = true,
+                .r15 = true,
+                .r24 = true,
+                .r25 = true,
+                .r31 = true,
+                .hi = true,
+                .lo = true,
+                .memory = true,
+            });
+        exportIt();
     } else if (os == .linux and loongarch) {
         // See: https://github.com/llvm/llvm-project/blob/cf54cae26b65fc3201eff7200ffb9b0c9e8f9a13/compiler-rt/lib/builtins/clear_cache.c#L94-L95
         asm volatile ("ibar 0");

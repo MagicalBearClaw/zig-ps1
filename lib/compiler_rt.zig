@@ -223,7 +223,11 @@ comptime {
     _ = @import("compiler_rt/hexagon.zig");
 
     if (builtin.object_format != .c) {
-        if (builtin.zig_backend != .stage2_aarch64) _ = @import("compiler_rt/atomics.zig");
+        if (is_psx) {
+            _ = @import("compiler_rt/psx_atomics.zig");
+        } else if (builtin.zig_backend != .stage2_aarch64) {
+            _ = @import("compiler_rt/atomics.zig");
+        }
         _ = @import("compiler_rt/stack_probe.zig");
 
         // macOS has these functions inside libSystem.
