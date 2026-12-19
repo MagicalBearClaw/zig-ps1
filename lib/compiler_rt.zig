@@ -22,6 +22,27 @@ pub const std_options_debug_io: std.Io = if (builtin.is_test)
 else
     unreachable;
 
+/// Rounds the quotient of a division whose result is denormal. `quotient` has the implicit bit set
+/// and is the exact quotient rounded down, or one less; `residual` is what it leaves of the
+/// dividend, in units where one more in the quotient is `divisor`. `shift` is at least 1.
+pub inline fn roundDenormalQuotient(
+    comptime Z: type,
+    quotient: Z,
+    residual: Z,
+    divisor: Z,
+    shift: std.math.Log2Int(Z),
+) Z {
+    const low = residual >= divisor;
+    const q = if (low) quotient + 1 else quotient;
+    const inexact = (if (low) residual - divisor else residual) != 0;
+
+    const half = @as(Z, 1) << (shift - 1);
+    const rest = q & ((half << 1) - 1);
+    const result = q >> shift;
+    const up = rest > half or (rest == half and (inexact or result & 1 != 0));
+    return result + @intFromBool(up);
+}
+
 pub inline fn symbol(comptime func: *const anyopaque, comptime name: []const u8) void {
     // The function shouldn't be exported at all when testing compiler_rt.
     // Instead, we just need to reference the function so that it's compiled.
