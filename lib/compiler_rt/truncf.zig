@@ -262,6 +262,11 @@ inline fn truncf(comptime dst_t: type, comptime src_t: type, a: src_t) dst_t {
         absResult = @as(dst_rep_t, @intCast(dstInfExp)) << dstSigBits;
         absResult |= dstQNaN;
         absResult |= @intCast(((aAbs & srcNaNCode) >> (srcSigBits - dstSigBits)) & dstNaNCode);
+        if (compiler_rt.legacyMipsNan(dst_t)) {
+            absResult = dstInfExp << dstSigBits | @as(dst_rep_t, @truncate((aAbs & srcSignificandMask) >> (srcSigBits - dstSigBits)));
+            absResult |= @as(dst_rep_t, @truncate(sign >> @as(std.math.Log2Int(src_rep_t), @intCast(srcBits - dstBits))));
+            return @bitCast(compiler_rt.legacy_nan.quiet(dst_t, absResult));
+        }
     } else if (aAbs >= overflow) {
         // a overflows to infinity.
         absResult = @as(dst_rep_t, @intCast(dstInfExp)) << dstSigBits;

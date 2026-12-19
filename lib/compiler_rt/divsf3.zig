@@ -49,7 +49,7 @@ pub fn div_f32(a: f32, b: f32) f32 {
 
     const absMask = signBit - 1;
     const exponentMask = absMask ^ significandMask;
-    const qnanRep = exponentMask | quietBit;
+    const qnanRep = if (compiler_rt.legacyMipsNan(f32)) compiler_rt.legacy_nan.default(f32) else exponentMask | quietBit;
     const infRep: Z = @bitCast(std.math.inf(f32));
 
     const aExponent: u32 = @truncate((@as(Z, @bitCast(a)) >> significandBits) & maxExponent);
@@ -65,6 +65,9 @@ pub fn div_f32(a: f32, b: f32) f32 {
         const aAbs: Z = @as(Z, @bitCast(a)) & absMask;
         const bAbs: Z = @as(Z, @bitCast(b)) & absMask;
 
+        if (compiler_rt.legacyMipsNan(f32) and (aAbs > infRep or bAbs > infRep)) {
+            return compiler_rt.legacy_nan.propagate(f32, a, b);
+        }
         // NaN / anything = qNaN
         if (aAbs > infRep) return @bitCast(@as(Z, @bitCast(a)) | quietBit);
         // anything / NaN = qNaN

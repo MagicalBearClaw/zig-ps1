@@ -22,6 +22,63 @@ pub const std_options_debug_io: std.Io = if (builtin.is_test)
 else
     unreachable;
 
+/// The PlayStation 1.
+const is_psx = builtin.cpu.arch.isMIPS32() and builtin.os.tag == .psx;
+
+/// Whether `T` uses the legacy MIPS NaN encoding, where a NaN is quiet when the leading significand
+/// bit is clear and signaling when it is set. Other MIPS targets with that encoding get the same
+/// IEEE 754-2008 NaNs as from upstream.
+pub fn legacyMipsNan(comptime T: type) bool {
+    return is_psx and T != f80;
+}
+
+/// `legacy_nan` follows libgcc's rules for the legacy MIPS encoding, so that results match GCC's
+/// bit for bit.
+pub const legacy_nan = struct {
+    fn quietBit(comptime T: type) comptime_int {
+        return 1 << (std.math.floatMantissaBits(T) - 1);
+    }
+
+    /// The result of an invalid operation.
+    pub fn default(comptime T: type) @Int(.unsigned, @bitSizeOf(T)) {
+        return @as(@Int(.unsigned, @bitSizeOf(T)), @bitCast(std.math.inf(T))) | (quietBit(T) - 1);
+    }
+
+    /// Quiets a NaN, which becomes the default NaN if no significand bit is left.
+    pub fn quiet(comptime T: type, rep: @Int(.unsigned, @bitSizeOf(T))) @Int(.unsigned, @bitSizeOf(T)) {
+        const payload = rep & (quietBit(T) - 1);
+        return if (payload == 0) default(T) else rep & ~@as(@TypeOf(rep), quietBit(T));
+    }
+
+    /// The result of an operation with at least one NaN operand. Of two NaNs the first is kept,
+    /// unless either is signaling, which gives the default NaN.
+    pub fn propagate(comptime T: type, a: T, b: T) T {
+        const Z = @Int(.unsigned, @bitSizeOf(T));
+        const a_rep: Z = @bitCast(a);
+        const b_rep: Z = @bitCast(b);
+        if (!std.math.isNan(b)) return @bitCast(quiet(T, a_rep));
+        if (!std.math.isNan(a)) return @bitCast(quiet(T, b_rep));
+        return @bitCast(if ((a_rep | b_rep) & quietBit(T) != 0) default(T) else a_rep);
+    }
+
+    test propagate {
+        const f = struct {
+            fn f(a: u32, b: u32) u32 {
+                return @bitCast(propagate(f32, @bitCast(a), @bitCast(b)));
+            }
+        }.f;
+        const one = 0x3f800000;
+        // Quiet NaNs keep their sign and payload, signaling ones lose the leading bit.
+        try std.testing.expectEqual(0xff812345, f(0xff812345, one));
+        try std.testing.expectEqual(0xff812345, f(one, 0xff812345));
+        try std.testing.expectEqual(0xffa00001, f(0xffe00001, one));
+        try std.testing.expectEqual(0x7fbfffff, f(0xffc00000, one));
+        // Two NaNs.
+        try std.testing.expectEqual(0x7f800001, f(0x7f800001, 0xff812345));
+        try std.testing.expectEqual(0x7fbfffff, f(0x7f800001, 0xffe00001));
+    }
+};
+
 /// Rounds the quotient of a division whose result is denormal. `quotient` has the implicit bit set
 /// and is the exact quotient rounded down, or one less; `residual` is what it leaves of the
 /// dividend, in units where one more in the quotient is `divisor`. `shift` is at least 1.
@@ -744,4 +801,8 @@ test {
     _ = @import("compiler_rt/negsi2_test.zig");
     _ = @import("compiler_rt/negdi2_test.zig");
     _ = @import("compiler_rt/negti2_test.zig");
+}
+
+test {
+    _ = legacy_nan;
 }

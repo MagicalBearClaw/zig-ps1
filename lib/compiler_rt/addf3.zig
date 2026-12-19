@@ -94,7 +94,7 @@ fn __subhf3(a: compiler_rt.f16.Abi, b: compiler_rt.f16.Abi) callconv(.c) compile
     return compiler_rt.f16.toAbi(sub_f16(compiler_rt.f16.fromAbi(a), compiler_rt.f16.fromAbi(b)));
 }
 pub fn sub_f16(a: f16, b: f16) f16 {
-    return add_f16(a, compiler_rt.fneg(b));
+    return add_f16(a, negateSubtrahend(b));
 }
 
 fn __subsf3(a: compiler_rt.f32.Abi, b: compiler_rt.f32.Abi) callconv(.c) compiler_rt.f32.Abi {
@@ -104,7 +104,7 @@ fn __aeabi_fsub(a: f32, b: f32) callconv(.{ .arm_aapcs = .{} }) f32 {
     return sub_f32(a, b);
 }
 pub fn sub_f32(a: f32, b: f32) f32 {
-    return add_f32(a, compiler_rt.fneg(b));
+    return add_f32(a, negateSubtrahend(b));
 }
 
 fn __subdf3(a: compiler_rt.f64.Abi, b: compiler_rt.f64.Abi) callconv(.c) compiler_rt.f64.Abi {
@@ -114,14 +114,14 @@ fn __aeabi_dsub(a: f64, b: f64) callconv(.{ .arm_aapcs = .{} }) f64 {
     return sub_f64(a, b);
 }
 pub fn sub_f64(a: f64, b: f64) f64 {
-    return add_f64(a, compiler_rt.fneg(b));
+    return add_f64(a, negateSubtrahend(b));
 }
 
 fn __subxf3(a: compiler_rt.f80.Abi, b: compiler_rt.f80.Abi) callconv(.c) compiler_rt.f80.Abi {
     return compiler_rt.f80.toAbi(sub_f80(compiler_rt.f80.fromAbi(a), compiler_rt.f80.fromAbi(b)));
 }
 pub fn sub_f80(a: f80, b: f80) f80 {
-    return add_f80(a, compiler_rt.fneg(b));
+    return add_f80(a, negateSubtrahend(b));
 }
 
 fn __subtf3(a: compiler_rt.f128.Abi, b: compiler_rt.f128.Abi) callconv(.c) compiler_rt.f128.Abi {
@@ -131,7 +131,13 @@ fn _Qp_sub(c: *f128, a: *const f128, b: *const f128) callconv(.c) void {
     c.* = sub_f128(a.*, b.*);
 }
 pub fn sub_f128(a: f128, b: f128) f128 {
-    return add_f128(a, compiler_rt.fneg(b));
+    return add_f128(a, negateSubtrahend(b));
+}
+
+inline fn negateSubtrahend(b: anytype) @TypeOf(b) {
+    // As in libgcc, a NaN keeps its sign.
+    if (compiler_rt.legacyMipsNan(@TypeOf(b)) and math.isNan(b)) return b;
+    return compiler_rt.fneg(b);
 }
 
 /// Ported from:
@@ -154,7 +160,7 @@ inline fn addf3(comptime T: type, a: T, b: T) T {
     const significandMask = (@as(Z, 1) << significandBits) - 1;
 
     const absMask = signBit - 1;
-    const qnanRep = @as(Z, @bitCast(math.nan(T))) | quietBit;
+    const qnanRep = if (compiler_rt.legacyMipsNan(T)) compiler_rt.legacy_nan.default(T) else @as(Z, @bitCast(math.nan(T))) | quietBit;
 
     var aRep: Z = @bitCast(a);
     var bRep: Z = @bitCast(b);
@@ -167,6 +173,9 @@ inline fn addf3(comptime T: type, a: T, b: T) T {
     if (aAbs -% @as(Z, 1) >= infRep - @as(Z, 1) or
         bAbs -% @as(Z, 1) >= infRep - @as(Z, 1))
     {
+        if (compiler_rt.legacyMipsNan(T) and (aAbs > infRep or bAbs > infRep)) {
+            return compiler_rt.legacy_nan.propagate(T, a, b);
+        }
         // NaN + anything = qNaN
         if (aAbs > infRep) return @bitCast(@as(Z, @bitCast(a)) | quietBit);
         // anything + NaN = qNaN
