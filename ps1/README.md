@@ -52,6 +52,16 @@ build\stage3\bin\zig.exe fmt lib\std\Target\mips.zig
 
 The compiler contains this table too, so rebuild Zig afterwards.
 
+## The `mipsel-psx` target
+
+* **LLVM triple:** `mipsel-sony-psx`, so LLVM, `zig cc` and lld use the fork's
+  PS1 defaults.
+* **ABI:** o32, like GCC and the PS1 libraries. Zig's name for the target's ABI
+  is `eabi`, but on MIPS that only means soft float.
+* **Not abicalls code:** objects have no CPIC flag and can be linked with GCC's.
+* `zig/c-abi` in [ps1-toolchain-bench](https://github.com/MagicalBearClaw/ps1-toolchain-bench)
+  tests calls between Zig and C in the emulator.
+
 ## How it is built
 
 * **LLVM needs every default target.** Zig's CMake files reject an LLVM without

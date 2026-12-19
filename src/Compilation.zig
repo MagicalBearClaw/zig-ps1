@@ -6397,7 +6397,6 @@ fn addCommonCCArgs(
                 .wiiu => try argv.append("-D__WIIU__"),
                 .@"switch" => try argv.append("-D__SWITCH__"),
                 .gba => try argv.append("-D__GBA__"),
-                .psx => try argv.append("-D__psx__"),
                 .psp => try argv.append("-D__PSP__"),
                 .vita => try argv.append("-D__vita__"),
                 else => {},
@@ -6808,7 +6807,8 @@ pub fn addCCArgs(
                 try argv.ensureUnusedCapacity(all_features_list.len * 4);
                 for (all_features_list, 0..) |feature, index_usize| {
                     const index = @as(std.Target.Cpu.Feature.Set.Index, @intCast(index_usize));
-                    const is_enabled = target.cpu.features.isEnabled(index);
+                    const is_enabled = target.cpu.features.isEnabled(index) or
+                        target_util.forcesNoAbicalls(target, feature);
 
                     if (feature.llvm_name) |llvm_name| {
                         // We communicate these to Clang through the dedicated options.
