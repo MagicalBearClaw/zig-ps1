@@ -104,7 +104,7 @@ if ($Test) {
     $filters = 'mem.', 'fmt.', 'math.', 'hash_map', 'array_list', 'sort.'
     Push-Location $SourceDir
     try {
-        & $zig build test-std '-Dtarget=native' '-Dskip-non-native' '-Dno-lib' @($filters | ForEach-Object { "-Dtest-filter=$_" }) --summary all
+        & $zig build test-std '-Dversion-string=0.17.1' '-Dtarget=native' '-Dskip-non-native' '-Dno-lib' @($filters | ForEach-Object { "-Dtest-filter=$_" }) --summary all
         if ($LASTEXITCODE -ne 0) { throw "Zig smoke tests failed ($LASTEXITCODE)." }
     } finally { Pop-Location }
 }

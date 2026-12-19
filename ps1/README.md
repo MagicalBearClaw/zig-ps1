@@ -20,19 +20,37 @@ Upstream is <https://codeberg.org/ziglang/zig>.
 ## Building
 
 ```powershell
-# 1. LLVM, Clang and LLD libraries with every target. Once per LLVM version.
-ps1\scripts\build-llvm.ps1 -SourceDir <llvm-project checkout> -Prefix G:\git\ps1-tools\llvm-22.1.8-mt
+# 1. LLVM, Clang and LLD libraries with every target. Again after each change to the LLVM fork.
+ps1\scripts\build-llvm.ps1 -SourceDir G:\git\llvm-project-ps1-mips -Prefix G:\git\ps1-tools\llvm-ps1-mt -Assertions
 
 # 2. Zig: build\stage3\bin\zig.exe
-ps1\scripts\build-zig.ps1 -LlvmPrefix G:\git\ps1-tools\llvm-22.1.8-mt -Test
+ps1\scripts\build-zig.ps1 -LlvmPrefix G:\git\ps1-tools\llvm-ps1-mt -Test
+
+# 3. Check the code Zig generates for the PS1 (ps1\tests).
+ps1\scripts\test-codegen.ps1
 ```
 
 `G:\git\ps1-tools\llvm-22.1.8-mt` is stock LLVM (tag `llvmorg-22.1.8`). Use it
-to tell Zig problems from LLVM fork problems.
+to tell Zig problems from LLVM fork problems, with its own `-BuildDir`. Stock
+LLVM does not know the `r3000a` CPU, so do not use it for PS1 code. In a build
+directory that used another prefix, pass `-Fresh`.
 
 Measured on a 24-thread, 32 GB machine: about 14 minutes for both Zig stages,
 and 5 more for `-Test`, which runs part of the standard library tests (about
 880 tests in each native configuration).
+
+## CPU features
+
+`lib/std/Target/mips.zig` is generated from the fork's `Mips.td`. After a
+change to a MIPS CPU or feature there, regenerate and format it:
+
+```powershell
+build\stage3\bin\zig.exe build -Dversion-string=0.17.1 update-cpu-features -- `
+    G:\git\ps1-tools\llvm-ps1-mt\bin\llvm-tblgen.exe G:\git\llvm-project-ps1-mips . mips
+build\stage3\bin\zig.exe fmt lib\std\Target\mips.zig
+```
+
+The compiler contains this table too, so rebuild Zig afterwards.
 
 ## How it is built
 
