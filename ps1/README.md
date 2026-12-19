@@ -62,6 +62,25 @@ The compiler contains this table too, so rebuild Zig afterwards.
 * `zig/c-abi` in [ps1-toolchain-bench](https://github.com/MagicalBearClaw/ps1-toolchain-bench)
   tests calls between Zig and C in the emulator.
 
+## Runtime library
+
+Zig links its own `lib/compiler_rt` into each program, not LLVM's compiler-rt.
+Zig code and its runtime then always come from the same checkout, and programs
+do not need the LLVM build. On psx:
+
+* **Atomics** (`psx_atomics.zig`). The R3000A has no LL/SC, so LLVM turns
+  atomic read-modify-write operations into calls. They mask interrupts for a
+  few instructions. This protects against interrupt handlers, not against DMA.
+* **`__clear_cache`** calls BIOS `FlushCache`.
+* **NaN results** follow the legacy MIPS encoding and libgcc's rules. Other MIPS
+  targets keep upstream's results.
+
+Division rounds denormal results correctly on every target. Upstream's
+`__divsf3` and `__divdf3` do not.
+
+`bench run` in ps1-toolchain-bench compares the library with libgcc bit for bit
+(variant `gcc-zig`), and `bench hazards` looks for pipeline hazards in it.
+
 ## How it is built
 
 * **LLVM needs every default target.** Zig's CMake files reject an LLVM without
