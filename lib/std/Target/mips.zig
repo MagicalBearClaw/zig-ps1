@@ -17,6 +17,7 @@ pub const Feature = enum {
     fpxx,
     ginv,
     gp64,
+    gte,
     i6400,
     i6500,
     long_calls,
@@ -52,6 +53,7 @@ pub const Feature = enum {
     notraps,
     p5600,
     ptr64,
+    r3000a,
     single_float,
     soft_float,
     strict_align,
@@ -139,6 +141,11 @@ pub const all_features = blk: {
     result[@backingInt(Feature.gp64)] = .{
         .llvm_name = "gp64",
         .description = "General Purpose Registers are 64-bit wide",
+        .dependencies = featureSet(&[_]Feature{}),
+    };
+    result[@backingInt(Feature.gte)] = .{
+        .llvm_name = "gte",
+        .description = "PlayStation GTE (COP2) geometry coprocessor",
         .dependencies = featureSet(&[_]Feature{}),
     };
     result[@backingInt(Feature.i6400)] = .{
@@ -356,7 +363,7 @@ pub const all_features = blk: {
         .dependencies = featureSet(&[_]Feature{}),
     };
     result[@backingInt(Feature.notraps)] = .{
-        .llvm_name = null,
+        .llvm_name = "notraps",
         .description = "Disable trap instructions",
         .dependencies = featureSet(&[_]Feature{}),
     };
@@ -371,6 +378,16 @@ pub const all_features = blk: {
         .llvm_name = "ptr64",
         .description = "Pointers are 64-bit wide",
         .dependencies = featureSet(&[_]Feature{}),
+    };
+    result[@backingInt(Feature.r3000a)] = .{
+        .llvm_name = "r3000a",
+        .description = "R3000A (PlayStation CPU) Support",
+        .dependencies = featureSet(&[_]Feature{
+            .gte,
+            .mips1,
+            .notraps,
+            .soft_float,
+        }),
     };
     result[@backingInt(Feature.single_float)] = .{
         .llvm_name = "single-float",
@@ -589,11 +606,9 @@ pub const cpu = struct {
     };
     pub const r3000a: CpuModel = .{
         .name = "r3000a",
-        .llvm_name = null,
+        .llvm_name = "r3000a",
         .features = featureSet(&[_]Feature{
-            .mips1,
-            .notraps,
-            .soft_float,
+            .r3000a,
         }),
     };
 };
