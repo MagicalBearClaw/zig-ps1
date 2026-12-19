@@ -671,6 +671,13 @@ pub fn shouldBlockPointerOps(target: *const std.Target, as: AddressSpace) bool {
     };
 }
 
+/// LLVM's `noabicalls` is an ABI choice although it is a CPU feature. The PS1 has no dynamic
+/// linking, and its objects, such as GCC's and Psy-Q's, are never abicalls code.
+pub fn forcesNoAbicalls(target: *const std.Target, feature: std.Target.Cpu.Feature) bool {
+    return target.os.tag == .psx and target.cpu.arch.isMIPS32() and
+        feature.index == @backingInt(std.Target.mips.Feature.noabicalls);
+}
+
 pub fn isDynamicAMDGCNFeature(target: *const std.Target, feature: std.Target.Cpu.Feature) bool {
     if (target.cpu.arch != .amdgcn) return false;
 

@@ -949,6 +949,7 @@ pub const Abi = enum {
             .@"3ds" => .eabihf,
             .wiiu => .eabihf,
             .gba => .eabi,
+            // This only means soft float. The calling convention is always o32 on `mips` and `mipsel`.
             .psx => .eabi,
             .ps3 => .ilp32,
             .psp => .eabihf,

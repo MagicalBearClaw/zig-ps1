@@ -382,6 +382,7 @@ pub fn create(arena: Allocator, options: CreateOptions) !*Module {
                 if (target.cpu.arch == .s390x and @as(std.Target.s390x.Feature, @fromBackingInt(@intCast(feature.index))) == .backchain) {
                     is_enabled = !omit_frame_pointer;
                 }
+                if (target_util.forcesNoAbicalls(target, feature)) is_enabled = true;
 
                 if (is_enabled) {
                     try buf.ensureUnusedCapacity(2 + llvm_name.len);

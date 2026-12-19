@@ -246,6 +246,8 @@ pub fn tripleForTarget(allocator: Allocator, target: *const std.Target) ![]const
         => "nvidia",
         .mesa3d,
         => "mesa",
+        .psx,
+        => "sony",
         else => "unknown",
     });
     try llvm_triple.append('-');
@@ -282,6 +284,7 @@ pub fn tripleForTarget(allocator: Allocator, target: *const std.Target) ![]const
         .serenity => "serenity",
         .vulkan => "vulkan",
         .managarm => "managarm",
+        .psx => "psx",
 
         .contiki,
         .freestanding,
@@ -289,7 +292,6 @@ pub fn tripleForTarget(allocator: Allocator, target: *const std.Target) ![]const
         .opengl,
         .other,
         .plan9,
-        .psx,
         .psp,
         .vita,
         .tios,
@@ -301,6 +303,10 @@ pub fn tripleForTarget(allocator: Allocator, target: *const std.Target) ![]const
         => "unknown",
     };
     try llvm_triple.appendSlice(llvm_os);
+
+    // The PS1 LLVM fork's triple is `mipsel-sony-psx`. It has no environment: o32 is the only ABI,
+    // and whether floats are soft is set separately.
+    if (target.os.tag == .psx) return llvm_triple.toOwnedSlice();
 
     switch (target.os.versionRange()) {
         .none,
