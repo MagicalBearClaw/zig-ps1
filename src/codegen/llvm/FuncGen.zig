@@ -5321,25 +5321,7 @@ fn airLoad(fg: *FuncGen, inst: Air.Inst.Index) Allocator.Error!Builder.Value {
 
 fn airTrap(self: *FuncGen, inst: Air.Inst.Index) Allocator.Error!void {
     _ = inst;
-    const target = self.object.zcu.getTarget();
-    if ((target.cpu.arch == .mips or target.cpu.arch == .mipsel) and
-        target.cpu.has(.mips, .notraps))
-    {
-        // Emit a MIPS `break` instruction followed by an infinite loop (to fulfil the noreturn)
-        // since this CPU does not support trap instructions.
-        const o = self.object;
-        _ = try self.wip.callAsm(
-            .none,
-            try o.builder.fnType(.void, &.{}, .normal),
-            .{ .sideeffect = true },
-            try o.builder.string("break\n0:\nj 0b\nnop"),
-            try o.builder.string("~{memory}"),
-            &.{},
-            "",
-        );
-    } else {
-        _ = try self.wip.callIntrinsic(.normal, .none, .trap, &.{}, &.{}, "");
-    }
+    _ = try self.wip.callIntrinsic(.normal, .none, .trap, &.{}, &.{}, "");
     _ = try self.wip.@"unreachable"();
 }
 
@@ -7238,6 +7220,7 @@ const ParamTypeIterator = struct {
                     },
                     .byval => return .byval,
                     .i32_array => |size| return .{ .i32_array = size },
+                    .i64_array => |size| return .{ .i64_array = size },
                 }
             },
             .powerpc64_elf_v2 => {
@@ -7627,7 +7610,7 @@ pub fn fnReturnStrat(o: *Object, cc: std.lang.CallingConvention, ret_ty: Type) A
             .address => .sret,
         },
         .mips_o32 => switch (mips_c_abi.classifyType(ret_ty, zcu, .ret)) {
-            .memory, .i32_array => .sret,
+            .memory, .i32_array, .i64_array => .sret,
             .byval => .forceByVal(o, ret_ty),
         },
         .powerpc64_elf_v2 => if (isByRef(ret_ty, zcu)) switch (ret_ty.abiSize(zcu)) {
